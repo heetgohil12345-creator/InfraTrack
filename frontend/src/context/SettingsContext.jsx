@@ -35,6 +35,29 @@ export const FONT_OPTIONS = {
   mono: ['JetBrains Mono', 'Fira Code', 'Roboto Mono', 'Source Code Pro'],
 };
 
+export const DEFAULT_FEATURES = {
+  multiImageGalleries: true,
+  unifiedAmenities: true,
+  unifiedAppointmentsSlots: true,
+  enquiryClientAutofill: true,
+  enquiryResendDispatch: true,
+  equipmentLiveCamera: true,
+  safetyTemporalArchive: true,
+  clientSupportChatbot: true,
+};
+
+export const DEFAULT_WORKFLOWS = {
+  enforceGmailAuth: true,
+  requireAppointmentApproval: true,
+  allowClientCustomSlotRequests: true,
+  syncActiveProjectTypesOnly: true,
+  autoPayrollEnabled: true,
+  autoPayrollDay: 7,
+  attendanceDefaultCheckIn: '09:00 AM',
+  strictAlphaSafetyGuidelines: true,
+  defaultReportDateMode: 'single',
+};
+
 export const DEFAULT_SETTINGS = {
   brandName: 'INFRATRACK',
   brandSubtitle: 'Construction Site Management',
@@ -48,18 +71,31 @@ export const DEFAULT_SETTINGS = {
   headingFont: 'Space Grotesk',
   bodyFont: 'Plus Jakarta Sans',
   monoFont: 'JetBrains Mono',
+  features: { ...DEFAULT_FEATURES },
+  rbacOverrides: {},
+  workflows: { ...DEFAULT_WORKFLOWS },
 };
+
+function mergeNormalizedSettings(raw) {
+  if (!raw || typeof raw !== 'object') return DEFAULT_SETTINGS;
+  return {
+    ...DEFAULT_SETTINGS,
+    ...raw,
+    features: { ...DEFAULT_FEATURES, ...(raw.features && typeof raw.features === 'object' ? raw.features : {}) },
+    rbacOverrides: (raw.rbacOverrides && typeof raw.rbacOverrides === 'object') ? raw.rbacOverrides : {},
+    workflows: { ...DEFAULT_WORKFLOWS, ...(raw.workflows && typeof raw.workflows === 'object' ? raw.workflows : {}) },
+  };
+}
 
 function loadStoredSettings() {
   try {
     const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
     const raw = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || 'null');
     if (raw && typeof raw === 'object') {
-      return {
-        ...DEFAULT_SETTINGS,
+      return mergeNormalizedSettings({
         ...raw,
         themeMode: raw.themeMode || savedTheme || DEFAULT_SETTINGS.themeMode,
-      };
+      });
     }
     return {
       ...DEFAULT_SETTINGS,
@@ -279,7 +315,7 @@ export function SettingsProvider({ children }) {
         (row.accent_color && row.accent_color.toUpperCase() !== preset.accentColor.toUpperCase()) ||
         (row.canvas_color && row.canvas_color.toUpperCase() !== preset.canvasColor.toUpperCase());
 
-      return {
+      return mergeNormalizedSettings({
         brandName: row.brand_name || DEFAULT_SETTINGS.brandName,
         brandSubtitle: row.brand_subtitle || DEFAULT_SETTINGS.brandSubtitle,
         logoText: row.logo_text || DEFAULT_SETTINGS.logoText,
@@ -292,7 +328,10 @@ export function SettingsProvider({ children }) {
         headingFont: row.heading_font || DEFAULT_SETTINGS.headingFont,
         bodyFont: row.body_font || DEFAULT_SETTINGS.bodyFont,
         monoFont: row.mono_font || DEFAULT_SETTINGS.monoFont,
-      };
+        features: row.features_config || DEFAULT_FEATURES,
+        rbacOverrides: row.rbac_config || {},
+        workflows: row.workflow_config || DEFAULT_WORKFLOWS,
+      });
     };
 
     supabase
@@ -326,7 +365,49 @@ export function SettingsProvider({ children }) {
   }, []);
 
   const updateSettings = useCallback((patch) => {
-    setSettingsState(prev => ({ ...prev, ...sanitizeObject(patch) }));
+    setSettingsState(prev => {
+      const nextPatch = { ...patch };
+      if (patch.features) nextPatch.features = { ...prev.features, ...patch.features };
+      if (patch.workflows) nextPatch.workflows = { ...prev.workflows, ...patch.workflows };
+      if (patch.rbacOverrides) nextPatch.rbacOverrides = patch.rbacOverrides;
+      return mergeNormalizedSettings({ ...prev, ...sanitizeObject(nextPatch) });
+    });
+  }, []);
+
+  const setFeatureFlag = useCallback((key, enabled) => {
+    setSettingsState(prev => ({
+      ...prev,
+      features: { ...DEFAULT_FEATURES, ...prev.features, [key]: Boolean(enabled) },
+    }));
+  }, []);
+
+  const updateWorkflowConfig = useCallback((patch) => {
+    setSettingsState(prev => ({
+      ...prev,
+      workflows: { ...DEFAULT_WORKFLOWS, ...prev.workflows, ...sanitizeObject(patch) },
+    }));
+  }, []);
+
+  const toggleRolePageAccess = useCallback((role, pageKey, enabled) => {
+    if (role === 'admin' && (pageKey === 'dashboard' || pageKey === 'settings')) return;
+    if (pageKey === 'dashboard') return;
+    setSettingsState(prev => {
+      const existing = prev.rbacOverrides?.[role] || {};
+      const disabled = new Set(Array.isArray(existing.disabledPages) ? existing.disabledPages : []);
+      if (enabled) disabled.delete(pageKey);
+      else disabled.add(pageKey);
+      return {
+        ...prev,
+        rbacOverrides: {
+          ...prev.rbacOverrides,
+          [role]: { ...existing, disabledPages: Array.from(disabled) },
+        },
+      };
+    });
+  }, []);
+
+  const resetRbacOverrides = useCallback(() => {
+    setSettingsState(prev => ({ ...prev, rbacOverrides: {} }));
   }, []);
 
   const setThemeMode = useCallback((mode) => {
@@ -353,7 +434,7 @@ export function SettingsProvider({ children }) {
 
     setSavingSettings(true);
     try {
-      const { error } = await supabase.from('system_settings').upsert({
+      const baseRow = {
         setting_id: 1,
         brand_name: (current.brandName || 'INFRATRACK').slice(0, 60),
         brand_subtitle: (current.brandSubtitle || 'Construction Site Management').slice(0, 100),
@@ -367,7 +448,17 @@ export function SettingsProvider({ children }) {
         body_font: current.bodyFont || 'Plus Jakarta Sans',
         mono_font: current.monoFont || 'JetBrains Mono',
         updated_at: new Date().toISOString(),
+      };
+      let { error } = await supabase.from('system_settings').upsert({
+        ...baseRow,
+        features_config: current.features || DEFAULT_FEATURES,
+        rbac_config: current.rbacOverrides || {},
+        workflow_config: current.workflows || DEFAULT_WORKFLOWS,
       }, { onConflict: 'setting_id' });
+
+      if (error && /features_config|rbac_config|workflow_config/i.test(String(error.message || ''))) {
+        ({ error } = await supabase.from('system_settings').upsert(baseRow, { onConflict: 'setting_id' }));
+      }
 
       if (error) return { ok: false, error: error.message };
       return { ok: true };
@@ -380,7 +471,7 @@ export function SettingsProvider({ children }) {
     setSettingsState(DEFAULT_SETTINGS);
     persistLocal(DEFAULT_SETTINGS);
     if (supabase) {
-      await supabase.from('system_settings').upsert({
+      const baseRow = {
         setting_id: 1,
         brand_name: DEFAULT_SETTINGS.brandName,
         brand_subtitle: DEFAULT_SETTINGS.brandSubtitle,
@@ -394,7 +485,16 @@ export function SettingsProvider({ children }) {
         body_font: DEFAULT_SETTINGS.bodyFont,
         mono_font: DEFAULT_SETTINGS.monoFont,
         updated_at: new Date().toISOString(),
+      };
+      const { error } = await supabase.from('system_settings').upsert({
+        ...baseRow,
+        features_config: DEFAULT_FEATURES,
+        rbac_config: {},
+        workflow_config: DEFAULT_WORKFLOWS,
       }, { onConflict: 'setting_id' });
+      if (error && /features_config|rbac_config|workflow_config/i.test(String(error.message || ''))) {
+        await supabase.from('system_settings').upsert(baseRow, { onConflict: 'setting_id' });
+      }
     }
   }, [persistLocal]);
 
@@ -405,6 +505,10 @@ export function SettingsProvider({ children }) {
         savingSettings,
         updateSettings,
         setThemeMode,
+        setFeatureFlag,
+        updateWorkflowConfig,
+        toggleRolePageAccess,
+        resetRbacOverrides,
         saveSettingsToCloud,
         resetSettings,
       }}

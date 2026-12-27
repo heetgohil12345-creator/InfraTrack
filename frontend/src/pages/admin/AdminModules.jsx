@@ -1,6 +1,6 @@
 // Admin CRUD modules connected bidirectionally to AppContext & Supabase
 import { useState } from 'react';
-import { Clock, Hotel, Landmark, CreditCard, X, Pencil, Search, Check, Trash2, Plus } from 'lucide-react';
+import { Clock, Hotel, CreditCard, X, Pencil, Search, Check, Trash2, Plus } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { useIsMobile } from '../../hooks/useIsMobile';
@@ -21,6 +21,8 @@ function CloudModule({
   onDelete,
   renderExtraAction,
   locationFieldKey = null,
+  embedded = false,
+  addLabel = 'Add New',
 }) {
   const { branches, projects } = useApp();
   const { showToast } = useAuth();
@@ -79,26 +81,45 @@ function CloudModule({
 
   return (
     <div>
-      <div className="page-header">
-        <div>
-          <div className="page-title">
-            <BrandMark name={title} icon={Icon} variant="blue" size={32} />
-            <span>{title}</span>
+      {embedded ? (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 18, flexWrap: 'wrap' }}>
+          <div style={{ fontSize: '0.84rem', color: 'var(--text-on-dark-muted)' }}>
+            {description} ({visibleItems.length} {visibleItems.length === 1 ? 'facility' : 'facilities'})
           </div>
-          <div className="page-subtitle">{description}</div>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            {locationFieldKey && (
+              <UnifiedLocationFilter
+                value={safeLocationFilter}
+                onChange={setLocationFilter}
+                ariaLabel={`Filter ${title} by branch or active project`}
+                style={{ width: 225 }}
+              />
+            )}
+            <button type="button" className="btn btn-primary" onClick={openAdd}><Plus size={15} /> {addLabel}</button>
+          </div>
         </div>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-          {locationFieldKey && (
-            <UnifiedLocationFilter
-              value={safeLocationFilter}
-              onChange={setLocationFilter}
-              ariaLabel={`Filter ${title} by branch or active project`}
-              style={{ width: 225 }}
-            />
-          )}
-          <button className="btn btn-primary" onClick={openAdd}><Plus size={15} /> Add New</button>
+      ) : (
+        <div className="page-header">
+          <div>
+            <div className="page-title">
+              <BrandMark name={title} icon={Icon} variant="blue" size={32} />
+              <span>{title}</span>
+            </div>
+            <div className="page-subtitle">{description}</div>
+          </div>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            {locationFieldKey && (
+              <UnifiedLocationFilter
+                value={safeLocationFilter}
+                onChange={setLocationFilter}
+                ariaLabel={`Filter ${title} by branch or active project`}
+                style={{ width: 225 }}
+              />
+            )}
+            <button type="button" className="btn btn-primary" onClick={openAdd}><Plus size={15} /> {addLabel}</button>
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="table-wrap">
         <table className="data-table">
@@ -247,8 +268,8 @@ export function ManageSlots() {
   );
 }
 
-export function ManageAmenities() {
-  const { amenities, addAmenity, deleteAmenity } = useApp();
+export function ManageAmenities({ embedded = false }) {
+  const { amenities, addAmenity, updateAmenity, deleteAmenity } = useApp();
   return (
     <CloudModule
       title="Manage Amenities"
@@ -256,7 +277,10 @@ export function ManageAmenities() {
       description="Site amenities and facilities management"
       items={amenities}
       locationFieldKey="location"
+      embedded={embedded}
+      addLabel="Add Amenity"
       onAdd={addAmenity}
+      onUpdate={updateAmenity}
       onDelete={deleteAmenity}
       fields={[
         { key: 'name', label: 'Amenity Name', required: true },
@@ -276,34 +300,7 @@ export function ManageAmenities() {
   );
 }
 
-export function ManageInfrastructure() {
-  const { infrastructure, addInfrastructure, deleteInfrastructure } = useApp();
-  return (
-    <CloudModule
-      title="Manage Infrastructure"
-      icon={Landmark}
-      description="Site infrastructure and utilities tracker"
-      items={infrastructure}
-      locationFieldKey="site"
-      onAdd={addInfrastructure}
-      onDelete={deleteInfrastructure}
-      fields={[
-        { key: 'name', label: 'Infrastructure', required: true },
-        { key: 'site', label: 'Location / Project', type: 'unifiedLocation', required: true },
-        { key: 'type', label: 'Type', type: 'select', options: ['Road', 'Water Supply', 'Electrical', 'Drainage', 'Telecom', 'Other'] },
-        { key: 'status', label: 'Status', type: 'select', options: ['Active', 'Under Construction', 'Planned', 'Decommissioned'] },
-        { key: 'contractor', label: 'Contractor', required: true },
-      ]}
-      columns={[
-        { key: 'name', label: 'Infrastructure' },
-        { key: 'site', label: 'Site' },
-        { key: 'type', label: 'Type' },
-        { key: 'status', label: 'Status', badge: true },
-        { key: 'contractor', label: 'Contractor' },
-      ]}
-    />
-  );
-}
+export { default as ManageInfrastructure } from './ManageInfrastructure';
 
 export { default as ApprovalProducts } from './ApprovalProducts';
 

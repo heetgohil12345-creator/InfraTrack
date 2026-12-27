@@ -1,13 +1,15 @@
-import { useState, useMemo, useRef, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import {
-  CheckCircle2, Plus, Pencil, Trash2, X, Search, ChevronDown,
+  CheckCircle2, Plus, Pencil, Trash2, X, Search,
   Truck, Tag, Sparkles, ExternalLink, RotateCcw
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { ROLES, normalizeRole, isPrimaryAdminEmail } from '../../utils/rbac';
 import BrandMark from '../../components/common/BrandMark';
-import { getActiveBranchNames } from '../../utils/locations';
+import UnifiedLocationFilter from '../../components/common/UnifiedLocationFilter';
+import SearchableDropdown from '../../components/common/SearchableDropdown';
+import { getUnifiedLocationHierarchy } from '../../utils/locations';
 import {
   sanitizeText,
   normalizeDecimalInput,
@@ -41,147 +43,15 @@ function saveStoredJson(key, list) {
   }
 }
 
-function SearchableDropdown({
-  label,
-  value,
-  onChange,
-  onSelectOption,
-  options,
-  placeholder,
-  required = false,
-  headerAction = null,
-  emptyCreateLabel = null,
-  onEmptyCreate = null,
-  ariaLabel,
-}) {
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef(null);
-
-  useEffect(() => {
-    function handleOutside(e) {
-      if (wrapRef.current && !wrapRef.current.contains(e.target)) {
-        setOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, []);
-
-  const query = String(value || '').trim().toLowerCase();
-  const filtered = useMemo(() => {
-    if (!query) return options.slice(0, 12);
-    return options
-      .filter(opt =>
-        opt.label.toLowerCase().includes(query) ||
-        (opt.meta && opt.meta.toLowerCase().includes(query))
-      )
-      .slice(0, 12);
-  }, [options, query]);
-
-  return (
-    <div className="form-group" ref={wrapRef} style={{ position: 'relative' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 5, gap: 8 }}>
-        <label className="form-label" style={{ marginBottom: 0 }}>
-          {label}{required && ' *'}
-        </label>
-        {headerAction}
-      </div>
-
-      <div style={{ position: 'relative' }}>
-        <input
-          className="form-control"
-          aria-label={ariaLabel || label}
-          value={value}
-          placeholder={placeholder}
-          required={required}
-          autoComplete="off"
-          onFocus={() => setOpen(true)}
-          onChange={e => {
-            onChange(e.target.value);
-            setOpen(true);
-          }}
-          style={{ paddingRight: 34 }}
-        />
-        <button
-          type="button"
-          aria-label={`Toggle ${label} suggestions`}
-          onClick={() => setOpen(v => !v)}
-          style={{
-            position: 'absolute',
-            right: 8,
-            top: '50%',
-            transform: 'translateY(-50%)',
-            background: 'none',
-            border: 'none',
-            color: 'var(--text-on-dark-muted)',
-            cursor: 'pointer',
-            display: 'inline-flex',
-            padding: 4,
-          }}
-        >
-          <ChevronDown size={15} />
-        </button>
-      </div>
-
-      {open && (
-        <div
-          role="listbox"
-          className="combo-listbox"
-        >
-          {filtered.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              role="option"
-              aria-selected={opt.value === value}
-              className={`combo-option${opt.value === value ? ' is-selected' : ''}`}
-              onClick={() => {
-                onSelectOption(opt);
-                setOpen(false);
-              }}
-            >
-              <span style={{ fontWeight: 600 }}>{opt.label}</span>
-              {opt.meta && (
-                <span className="combo-option-meta">
-                  {opt.meta}
-                </span>
-              )}
-            </button>
-          ))}
-
-          {filtered.length === 0 && (
-            <div style={{ padding: '10px 12px', fontSize: '0.78rem', color: 'var(--text-on-dark-muted)' }}>
-              No matching records found.
-            </div>
-          )}
-
-          {emptyCreateLabel && onEmptyCreate && (
-            <button
-              type="button"
-              className="combo-option-create"
-              onClick={() => {
-                setOpen(false);
-                onEmptyCreate(value);
-              }}
-            >
-              <Plus size={13} /> {emptyCreateLabel}
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export default function ApprovalProducts({ onNav = null }) {
   const {
     productApprovals, addProductApproval, updateProductApproval, deleteProductApproval,
-    inventory, vendors, addVendor, equipment, addEquipment, branches,
+    inventory, vendors, addVendor, equipment, addEquipment, branches, projects,
   } = useApp();
   const { user, showToast } = useAuth();
   const isAdmin = normalizeRole(user?.role) === ROLES.ADMIN || isPrimaryAdminEmail(user?.email);
 
-  const activeBranchLocations = getActiveBranchNames(branches);
+  const { allOptions: unifiedLocations } = getUnifiedLocationHierarchy(branches, projects);
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -388,7 +258,7 @@ export default function ApprovalProducts({ onNav = null }) {
     const phone = normalizeIndianPhoneInput(newVendorForm.phone || '');
     const email = sanitizeText(newVendorForm.email || '', 100).toLowerCase();
     const gst = sanitizeText(newVendorForm.gst || '', 40).toUpperCase();
-    const site = newVendorForm.site || activeBranchLocations[0] || '';
+    const site = newVendorForm.site || unifiedLocations[0] || '';
 
     if (!name) {
       showToast('Vendor Name is required.', 'error');
@@ -421,7 +291,7 @@ export default function ApprovalProducts({ onNav = null }) {
       setForm(f => ({ ...f, vendor: name }));
       setAddingVendor(false);
       setNewVendorForm({
-        name: '', category: 'Material Suppliers', contactPerson: '', phone: '', email: '', gst: '', site: activeBranchLocations[0] || '',
+        name: '', category: 'Material Suppliers', contactPerson: '', phone: '', email: '', gst: '', site: unifiedLocations[0] || '',
       });
       showToast(`Vendor "${name}" registered and selected!`, 'success');
     }
@@ -463,7 +333,7 @@ export default function ApprovalProducts({ onNav = null }) {
   async function handleQuickEquipmentAdd(e) {
     e.preventDefault();
     const name = sanitizeText(quickEqForm.name || '', 120);
-    const physicalLocation = sanitizeText(quickEqForm.physicalLocation || activeBranchLocations[0] || '', 150);
+    const physicalLocation = sanitizeText(quickEqForm.physicalLocation || unifiedLocations[0] || '', 150);
     if (!name || !physicalLocation) {
       showToast('Equipment name and location are required.', 'error');
       return;
@@ -480,7 +350,7 @@ export default function ApprovalProducts({ onNav = null }) {
     });
     if (res?.ok !== false) {
       setForm(f => ({ ...f, equipment: name }));
-      setQuickEqForm({ name: '', type: 'Crane', physicalLocation: activeBranchLocations[0] || '' });
+      setQuickEqForm({ name: '', type: 'Crane', physicalLocation: unifiedLocations[0] || '' });
       setShowQuickEquipmentModal(false);
       showToast(`Equipment "${name}" added and linked!`, 'success');
     }
@@ -796,7 +666,7 @@ export default function ApprovalProducts({ onNav = null }) {
                         setNewVendorForm(v => ({
                           ...v,
                           name: typed.trim(),
-                          site: v.site || activeBranchLocations[0] || '',
+                          site: v.site || unifiedLocations[0] || '',
                         }));
                         setAddingVendor(true);
                       }}
@@ -808,7 +678,7 @@ export default function ApprovalProducts({ onNav = null }) {
                             setNewVendorForm(nv => ({
                               ...nv,
                               name: form.vendor.trim() || nv.name,
-                              site: nv.site || activeBranchLocations[0] || '',
+                              site: nv.site || unifiedLocations[0] || '',
                             }));
                           }}
                           style={{
@@ -945,13 +815,13 @@ export default function ApprovalProducts({ onNav = null }) {
                       </div>
                       <div className="form-group" style={{ marginBottom: 0 }}>
                         <label className="form-label">Site Location</label>
-                        <select
-                          className="form-control"
+                        <UnifiedLocationFilter
+                          includeAllOption={false}
                           value={newVendorForm.site}
-                          onChange={e => setNewVendorForm(v => ({ ...v, site: e.target.value }))}
-                        >
-                          {activeBranchLocations.map(b => <option key={b} value={b}>{b}</option>)}
-                        </select>
+                          onChange={val => setNewVendorForm(v => ({ ...v, site: val }))}
+                          ariaLabel="Vendor Site Location"
+                          style={{ width: '100%' }}
+                        />
                       </div>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 10 }}>
@@ -1203,14 +1073,14 @@ export default function ApprovalProducts({ onNav = null }) {
                   </div>
                   <div className="form-group">
                     <label className="form-label">Site Location *</label>
-                    <select
-                      className="form-control"
-                      value={quickEqForm.physicalLocation || activeBranchLocations[0] || ''}
-                      onChange={e => setQuickEqForm(q => ({ ...q, physicalLocation: e.target.value }))}
+                    <UnifiedLocationFilter
+                      includeAllOption={false}
                       required
-                    >
-                      {activeBranchLocations.map(b => <option key={b} value={b}>{b}</option>)}
-                    </select>
+                      value={quickEqForm.physicalLocation || unifiedLocations[0] || ''}
+                      onChange={val => setQuickEqForm(q => ({ ...q, physicalLocation: val }))}
+                      ariaLabel="Equipment Site Location"
+                      style={{ width: '100%' }}
+                    />
                   </div>
                 </div>
                 <button type="submit" className="btn btn-sm btn-primary">

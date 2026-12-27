@@ -4,12 +4,13 @@ import { getUnifiedLocationHierarchy } from '../../utils/locations';
 export default function UnifiedLocationFilter({
   value,
   onChange,
-  ariaLabel = 'Filter by location or active project',
+  ariaLabel = 'Filter by branch or project',
   style = { width: 220 },
   className = 'form-control',
   includeAllOption = true,
-  emptyLabel = 'No active branches or projects',
-  placeholderLabel = 'Select Location or Project...',
+  required = false,
+  emptyLabel = 'No active branches or projects available',
+  placeholderLabel = 'Select Branch or Project...',
 }) {
   const { branches, projects } = useApp();
   const { branchOptions, projectOptions, allOptions } = getUnifiedLocationHierarchy(branches, projects);
@@ -25,6 +26,7 @@ export default function UnifiedLocationFilter({
       value={safeValue}
       onChange={e => onChange(e.target.value)}
       style={style}
+      required={required}
     >
       {includeAllOption ? (
         <option value="all">All Locations</option>
@@ -45,7 +47,7 @@ export default function UnifiedLocationFilter({
       )}
 
       {projectOptions.length > 0 && (
-        <optgroup label="Active Projects">
+        <optgroup label="Projects (Active &amp; Historical)">
           {projectOptions.map(proj => (
             <option key={`proj-${proj}`} value={proj}>{proj}</option>
           ))}

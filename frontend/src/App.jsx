@@ -12,6 +12,7 @@ import {
   isValidRole,
   parseAppPath,
 } from './utils/rbac';
+import { useSettings } from './context/SettingsContext';
 
 import LoginPage from './pages/LoginPage';
 import Navbar from './components/layout/Navbar';
@@ -32,15 +33,15 @@ import ManageGalleries from './pages/admin/ManageGalleries';
 import GenerateReports from './pages/admin/GenerateReports';
 import SystemSettings from './pages/admin/SystemSettings';
 import {
-  ManageSlots, ManageAmenities, ManageInfrastructure,
+  ManageInfrastructure,
   ApprovalProducts, PaymentDetails
 } from './pages/admin/AdminModules';
 
 // PM
 import {
-  PMDashboard, ProjectPlanning, PMMonitoring,
+  PMDashboard, ProjectPlanningMonitoring,
   AICostPrediction, AIMaterialPrediction, PMApprovals,
-  PMCommunication, CEAttendance, PMIssues
+  PMCommunication, CEAttendance,
 } from './pages/pm/PMModules';
 
 // Civil
@@ -67,9 +68,7 @@ import {
 
 // Shared
 import ManageProfile from './pages/common/ManageProfile';
-
-// Role-specific issues
-import { PMIssues as CivilIssues } from './pages/pm/PMModules';
+import ManageIssues from './pages/common/ManageIssues';
 
 // ============================================================
 // ADMIN PORTAL
@@ -95,13 +94,14 @@ function AdminPortal({ active, onNav }) {
     reports: <GenerateReports />,
     equipment: <EquipmentStatus />,
     approvals: <ApprovalProducts onNav={handleDashboardNav} />,
-    amenities: <ManageAmenities />,
+    amenities: <ManageGalleries initialTab="amenities" key="amenities-tab" />,
     infrastructure: <ManageInfrastructure />,
     safety: <AdminSafetyChecklist />,
-    gallery: <ManageGalleries />,
+    issues: <ManageIssues />,
+    gallery: <ManageGalleries initialTab="galleries" key="galleries-tab" />,
     enquiries: <ManageEnquiries />,
-    appointments: <ManageAppointments />,
-    slots: <ManageSlots />,
+    appointments: <ManageAppointments initialTab="appointments" key="appointments-tab" />,
+    slots: <ManageAppointments initialTab="slots" key="slots-tab" />,
     settings: <SystemSettings />,
   };
   return pages[active] || <AdminDashboard onNav={handleDashboardNav} />;
@@ -110,12 +110,12 @@ function AdminPortal({ active, onNav }) {
 // ============================================================
 // PM PORTAL
 // ============================================================
-function PMPortal({ active }) {
+function PMPortal({ active, onNav }) {
   const pages = {
-    dashboard: <PMDashboard />,
-    planning: <ProjectPlanning />,
-    monitoring: <PMMonitoring />,
-    issues: <PMIssues />,
+    dashboard: <PMDashboard onNav={onNav} />,
+    planning: <ProjectPlanningMonitoring initialTab="gantt" key="pm-planning-tab" />,
+    monitoring: <ProjectPlanningMonitoring initialTab="monitoring" key="pm-monitoring-tab" />,
+    issues: <ManageIssues />,
     attendance: <CEAttendance />,
     approvals: <PMApprovals />,
     appointments: <ManageAppointments />,
@@ -126,7 +126,7 @@ function PMPortal({ active }) {
     equipment: <EquipmentStatus readOnly />,
     profile: <ManageProfile />,
   };
-  return pages[active] || <PMDashboard />;
+  return pages[active] || <PMDashboard onNav={onNav} />;
 }
 
 // ============================================================
@@ -138,7 +138,7 @@ function CivilPortal({ active }) {
     inspection: <SiteInspection />,
     work: <WorkCompletion />,
     material: <MaterialConsumption />,
-    issues: <CivilIssues />,
+    issues: <ManageIssues />,
     workers: <ManageWorkers />,
     attendance: <CivilAttendance />,
     equipment: <EquipmentStatus readOnly />,
@@ -158,6 +158,7 @@ function MaterialPortal({ active }) {
     equipment: <ManageInventory />,
     status: <EquipmentStatus />,
     feedback: <VendorFeedback />,
+    issues: <ManageIssues />,
     attendance: <CivilAttendance />,
     profile: <ManageProfile />,
   };
@@ -173,6 +174,7 @@ function SafetyPortal({ active }) {
     checklist: <AdminSafetyChecklist />,
     fire: <FireSafety />,
     accident: <AccidentReport />,
+    issues: <ManageIssues />,
     attendance: <CivilAttendance />,
     profile: <ManageProfile />,
   };
@@ -355,6 +357,7 @@ function ToastRenderer() {
 // ============================================================
 function AppInner() {
   const { user, authReady, passwordRecoveryMode } = useAuth();
+  const { settings } = useSettings();
   const [pathname, setPathname] = useState(() => (typeof window !== 'undefined' ? window.location.pathname : '/'));
 
   const navigate = useCallback((nextPath, { replace = false } = {}) => {
@@ -438,15 +441,15 @@ function AppInner() {
     );
   }
 
-  // Block unauthorized page keys within the portal
-  if (!canAccessPage(user.role, targetPortal, requestedPage)) {
+  // Block unauthorized page keys within the portal (respecting live RBAC & feature flags)
+  if (!canAccessPage(user.role, targetPortal, requestedPage, settings?.rbacOverrides, settings?.features)) {
     return (
       <PortalShell role={user.role} activeKey="dashboard" onNav={handleNav}>
         <AccessDenied
           requiredRoles={[targetPortal]}
           attemptedPath={pathname}
           onGoHome={(homePath) => navigate(homePath, { replace: true })}
-          reason="This page is not permitted for your assigned role."
+          reason="This page is restricted or disabled in System Settings for your assigned role."
         />
       </PortalShell>
     );

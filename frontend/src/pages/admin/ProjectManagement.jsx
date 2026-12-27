@@ -4,7 +4,8 @@ import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import BrandMark from '../../components/common/BrandMark';
 import InfraDatePicker from '../../components/common/InfraDatePicker';
-import { getActiveBranchNames, matchesBranchLocation } from '../../utils/locations';
+import UnifiedLocationFilter from '../../components/common/UnifiedLocationFilter';
+import { getUnifiedLocationHierarchy, matchesUnifiedLocation } from '../../utils/locations';
 
 const DEFAULT_STATUSES = ['Planning', 'Active', 'On Hold', 'Completed', 'Cancelled'];
 
@@ -57,8 +58,8 @@ export default function AdminProjects() {
     ...projectTypes.map(t => t.name),
     ...projects.map(p => p.type).filter(Boolean),
   ])];
-  // Exclusively synced to active sub-branches in Company Management
-  const siteOptions = getActiveBranchNames(branches);
+  // Unified across Company Management sub-branches + Project Management projects
+  const { allOptions: siteOptions } = getUnifiedLocationHierarchy(branches, projects);
   const pmOptions = [...new Set([
     ...(users || []).filter(u => u.role === 'pm').map(u => u.name).filter(Boolean),
     ...customPms,
@@ -306,11 +307,11 @@ export default function AdminProjects() {
   const drilldownSites = [...new Set(drilldownRecords.map(p => p.site).filter(Boolean))];
   const drilldownNames = new Set(drilldownRecords.map(p => (p.name || '').toLowerCase()).filter(Boolean));
   const relatedInventory = inventory.filter(i =>
-    drilldownSites.some(site => matchesBranchLocation(i.location, site, branches))
+    drilldownSites.some(site => matchesUnifiedLocation(i.location, site, branches, projects))
   );
   const relatedEquipment = equipment.filter(e =>
     drilldownNames.has((e.project || '').toLowerCase()) ||
-    drilldownSites.some(site => matchesBranchLocation(e.physicalLocation, site, branches))
+    drilldownSites.some(site => matchesUnifiedLocation(e.physicalLocation, site, branches, projects, e.project))
   );
 
   return (
@@ -444,25 +445,13 @@ export default function AdminProjects() {
                       </td>
                       <td>
                         {isEditing ? (
-                          <select
-                            className="form-control"
+                          <UnifiedLocationFilter
+                            includeAllOption={false}
                             value={inlineDraft.site}
-                            onChange={e => setInlineDraft(d => ({ ...d, site: e.target.value }))}
-                            style={{ padding: '4px 6px', fontSize: '0.78rem', minWidth: 115 }}
-                          >
-                            {siteOptions.length === 0 ? (
-                              <option value="">No active sub-branches</option>
-                            ) : (
-                              <>
-                                {!siteOptions.includes(inlineDraft.site) && (
-                                  <option value="">Select active sub-branch...</option>
-                                )}
-                                {siteOptions.map(s => (
-                                  <option key={s} value={s}>{s}</option>
-                                ))}
-                              </>
-                            )}
-                          </select>
+                            onChange={val => setInlineDraft(d => ({ ...d, site: val }))}
+                            ariaLabel="Edit project site location"
+                            style={{ padding: '4px 6px', fontSize: '0.78rem', minWidth: 140 }}
+                          />
                         ) : (
                           p.site
                         )}
@@ -874,12 +863,12 @@ export default function AdminProjects() {
           {tab === 'sites' && (
             <div className="card-grid card-grid-auto">
               {sites.map(site => {
-                const siteProjects = projects.filter(p => matchesBranchLocation(p.site, site, branches));
+                const siteProjects = projects.filter(p => matchesUnifiedLocation(p.site, site, branches, projects, p.name));
                 return (
                   <div key={site} className="stat-card blue">
                     <div className="stat-label">{site}</div>
                     <div className="stat-value">{siteProjects.length}</div>
-                    <div className="stat-meta">Projects at this active sub-branch</div>
+                    <div className="stat-meta">Linked Projects</div>
                     <div style={{ marginTop: 10 }}>
                       {siteProjects.map(p => (
                         <div key={p.id} style={{ fontSize: '0.78rem', color: 'var(--text-on-dark-muted)', marginBottom: 3 }}>• {p.name}</div>
@@ -890,7 +879,7 @@ export default function AdminProjects() {
               })}
               {sites.length === 0 && (
                 <div className="empty-state">
-                  <div className="empty-state-text">No active sub-branches configured in Company Management</div>
+                  <div className="empty-state-text">No active sub-branches or projects configured</div>
                 </div>
               )}
             </div>
@@ -980,26 +969,15 @@ export default function AdminProjects() {
 
                 <div className="form-row form-row-2">
                   <div className="form-group">
-                    <label className="form-label" style={{ marginBottom: 5 }}>Site Location * (Active Branches)</label>
-                    <select
-                      className="form-control"
-                      value={form.site}
-                      onChange={e => setForm(f => ({ ...f, site: e.target.value }))}
+                    <label className="form-label" style={{ marginBottom: 5 }}>Site Location *</label>
+                    <UnifiedLocationFilter
+                      includeAllOption={false}
                       required
-                    >
-                      {siteOptions.length === 0 ? (
-                        <option value="">No active sub-branches in Company Management</option>
-                      ) : (
-                        <>
-                          {!siteOptions.includes(form.site) && (
-                            <option value="">Select Active Sub-Branch</option>
-                          )}
-                          {siteOptions.map(s => (
-                            <option key={s} value={s}>{s}</option>
-                          ))}
-                        </>
-                      )}
-                    </select>
+                      value={form.site}
+                      onChange={val => setForm(f => ({ ...f, site: val }))}
+                      ariaLabel="Project Site Location"
+                      style={{ width: '100%' }}
+                    />
                   </div>
 
                   <div className="form-group">

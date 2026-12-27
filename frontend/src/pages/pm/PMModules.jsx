@@ -1,124 +1,634 @@
 import { useState } from 'react';
+import {
+  LayoutDashboard, HardHat, ClipboardList, TrendingUp, AlertTriangle,
+  CheckCircle2, FileText, Calendar, Mail, MessageSquare, Calculator,
+  Boxes, Truck, ArrowRight, Clock, MapPin
+} from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
-import { GANTT_DATA } from '../../data/mockData';
+import BrandMark from '../../components/common/BrandMark';
+import ProjectPlanningMonitoring from './ProjectPlanningMonitoring';
 
 // ======== PM DASHBOARD ========
-export function PMDashboard() {
-  const { projects, issues, attendance, appointments, enquiries } = useApp();
+function PMStatTile({ label, value, meta, accent = 'blue', icon: Icon, onClick }) {
+  return (
+    <div
+      className={`stat-card ${accent}`}
+      onClick={onClick}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onClick?.();
+        }
+      }}
+      style={{
+        cursor: 'pointer',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'space-between',
+        transition: 'transform 0.15s ease, box-shadow 0.15s ease',
+      }}
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+        <span className="stat-label">{label}</span>
+        {Icon && <Icon size={15} style={{ opacity: 0.78, flexShrink: 0 }} />}
+      </div>
+      <div className="stat-value" style={{ marginTop: 4 }}>{value}</div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginTop: 4 }}>
+        <span className="stat-meta">{meta}</span>
+        <ArrowRight size={13} style={{ opacity: 0.65, flexShrink: 0 }} />
+      </div>
+    </div>
+  );
+}
+
+function PMProjectStatusDonut({ projects, onClick }) {
+  const activeCount = projects.filter(p => p.status === 'Active' || p.status === 'In Progress').length;
+  const planningCount = projects.filter(p => p.status === 'Planning').length;
+  const completedCount = projects.filter(p => p.status === 'Completed').length;
+  const segments = [
+    { label: 'Active', val: activeCount, color: 'var(--chart-c1)' },
+    { label: 'Planning', val: planningCount, color: 'var(--chart-c3)' },
+    { label: 'Completed', val: completedCount, color: 'var(--chart-c2)' },
+  ];
+  const total = segments.reduce((sum, s) => sum + s.val, 0);
+  const r = 46;
+  const cx = 56;
+  const cy = 56;
+  const circumference = 2 * Math.PI * r;
+  let offset = 0;
+  const computed = segments.map(s => {
+    const pct = total > 0 ? s.val / total : 0;
+    const dash = pct * circumference;
+    const gap = circumference - dash;
+    const cur = offset;
+    offset += pct;
+    return { ...s, dash, gap, offset: cur };
+  });
+
+  const avgProgress = projects.length > 0
+    ? Math.round(projects.reduce((sum, p) => sum + (Number(p.progress) || 0), 0) / projects.length)
+    : 0;
+
+  return (
+    <div
+      className="card"
+      role="button"
+      tabIndex={0}
+      onClick={onClick}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onClick?.();
+        }
+      }}
+      style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 14 }}
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+        <div className="card-title" style={{ marginBottom: 0 }}>
+          <BrandMark name="Project Status" icon={HardHat} variant="blue" size={26} />
+          <span>Portfolio Status</span>
+        </div>
+        <span className="badge badge-blue" style={{ fontFamily: 'var(--font-mono)' }}>Avg {avgProgress}%</span>
+      </div>
+
+      <div className="donut-wrap" style={{ alignItems: 'center', gap: 18 }}>
+        <svg width="112" height="112" viewBox="0 0 112 112" className="donut-svg" style={{ flexShrink: 0 }}>
+          <circle cx={cx} cy={cy} r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="14" />
+          {total > 0 && computed.map((s, idx) => (
+            <circle
+              key={idx}
+              cx={cx}
+              cy={cy}
+              r={r}
+              fill="none"
+              stroke={s.color}
+              strokeWidth="14"
+              strokeDasharray={`${s.dash} ${s.gap}`}
+              strokeDashoffset={-s.offset * circumference}
+              transform="rotate(-90 56 56)"
+            />
+          ))}
+          <text x="56" y="61" textAnchor="middle" fontSize="16" fontWeight="800" fill="var(--text-on-dark)">
+            {total}
+          </text>
+        </svg>
+
+        <div className="donut-legend" style={{ flex: 1 }}>
+          {computed.map(s => (
+            <div key={s.label} className="donut-legend-row">
+              <div className="donut-dot" style={{ background: s.color }} />
+              <span style={{ fontSize: '0.82rem' }}>{s.label}</span>
+              <span style={{ marginLeft: 'auto', fontWeight: 700, fontSize: '0.82rem', fontFamily: 'var(--font-mono)' }}>
+                {s.val}
+              </span>
+            </div>
+          ))}
+          <div style={{ marginTop: 8, fontSize: '0.74rem', color: 'var(--text-on-dark-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
+            <span>Open Project Monitoring</span>
+            <ArrowRight size={12} />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function PMDashboard({ onNav }) {
+  const {
+    projects,
+    issues,
+    attendance,
+    appointments,
+    slots,
+    enquiries,
+    productApprovals,
+    equipment,
+    communication,
+  } = useApp();
   const { user } = useAuth();
-  const myProjects = projects.filter(p =>p.pm === user?.name);
+  const [projectStatusTab, setProjectStatusTab] = useState('all');
+
+  const assignedProjects = projects.filter(p => p.pm === user?.name);
+  const showingAllPortfolio = assignedProjects.length === 0;
+  const scopedProjects = showingAllPortfolio ? projects : assignedProjects;
+
+  const filteredProjects = projectStatusTab === 'all'
+    ? scopedProjects
+    : scopedProjects.filter(p =>
+        projectStatusTab === 'Active'
+          ? (p.status === 'Active' || p.status === 'In Progress')
+          : p.status === projectStatusTab
+      );
+
+  const activeProjectsCount = scopedProjects.filter(p => p.status === 'Active' || p.status === 'In Progress').length;
+  const totalBudget = scopedProjects.reduce((sum, p) => sum + (Number(p.budget) || 0), 0);
+  const totalSpent = scopedProjects.reduce((sum, p) => sum + (Number(p.spent) || 0), 0);
+  const budgetPct = totalBudget > 0 ? Math.min(100, Math.round((totalSpent / totalBudget) * 100)) : 0;
+
   const todayAtt = attendance[attendance.length - 1];
+  const openIssues = issues.filter(i => i.status !== 'Resolved');
+  const highIssuesCount = openIssues.filter(i => i.severity === 'High').length;
+
+  const pendingProductApprovals = productApprovals.filter(a => a.status === 'Pending').length;
+  const pendingAppointments = appointments.filter(a => a.status === 'Pending').length;
+  const pendingSlots = slots.filter(s => s.status === 'Pending').length;
+  const newEnquiries = enquiries.filter(e => e.status === 'New' || !e.seen).length;
+  const operationalEquipment = equipment.filter(e => e.status === 'Operational' || e.status === 'In Use').length;
+  const totalPendingQueue = pendingProductApprovals + pendingAppointments + pendingSlots;
+
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+
+  const navTo = (key) => onNav?.(key);
+
+  const statusBadgeClass = (st) => {
+    if (st === 'Approved' || st === 'Confirmed' || st === 'Contacted' || st === 'Resolved' || st === 'Active') return 'badge-green';
+    if (st === 'Completed' || st === 'New') return 'badge-blue';
+    if (st === 'Rejected' || st === 'Resent' || st === 'High' || st === 'Open') return 'badge-red';
+    if (st === 'Cancelled' || st === 'Closed') return 'badge-grey';
+    return 'badge-yellow';
+  };
 
   return (
-    <div>      <div className="page-header">        <div>          <div className="page-title">Project Manager Dashboard</div>          <div className="page-subtitle">Good morning, {user?.name} — here's your overview</div>        </div>      </div>
-      <div className="card-grid card-grid-4"style={{ marginBottom: 24 }}>        <div className="stat-card"><div className="stat-label">My Projects</div><div className="stat-value">{myProjects.length}</div></div>        <div className="stat-card green"><div className="stat-label">Active</div><div className="stat-value">{myProjects.filter(p =>p.status === 'Active').length}</div></div>        <div className="stat-card yellow"><div className="stat-label">Today's Attendance</div><div className="stat-value">{todayAtt?.present}</div><div className="stat-meta">of {todayAtt?.total} workers</div></div>        <div className="stat-card red"><div className="stat-label">Open Issues</div><div className="stat-value">{issues.filter(i =>i.status === 'Open').length}</div></div>      </div>
-      <div className="card-grid card-grid-2" style={{ marginBottom: 24 }}>        {myProjects.map(p =>(
-          <div key={p.id} className="card">            <div style={{ fontWeight: 800, fontSize: '1rem', marginBottom: 4 }}>{p.name}</div>            <div style={{ fontSize: '0.8rem', color: 'var(--text-on-dark-muted)', marginBottom: 14 }}>{p.site} | {p.type}</div>            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>              <div className="progress-bar"style={{ flex: 1 }}>                <div className="progress-fill"style={{ width: `${p.progress}%` }} />              </div>              <span style={{ fontWeight: 700, fontSize: '0.85rem' }}>{p.progress}%</span>            </div>            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: 'var(--text-on-dark-muted)' }}>              <span>Budget: ₹{(p.budget / 100000).toFixed(1)}L</span>              <span>Spent: ₹{(p.spent / 100000).toFixed(1)}L</span>              <span className={`badge ${p.status === 'Active' ? 'badge-green' : 'badge-grey'}`}>{p.status}</span>            </div>          </div>        ))}
+    <div>
+      {/* Executive Header & Quick Actions */}
+      <div className="page-header" style={{ alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+        <div>
+          <div className="page-title">
+            <BrandMark name="PM Dashboard" icon={LayoutDashboard} variant="blue" size={34} />
+            <span>Project Manager Dashboard</span>
+          </div>
+          <div className="page-subtitle">
+            {greeting}, {user?.name || 'Project Manager'} &mdash; {showingAllPortfolio ? 'viewing full portfolio overview' : `managing ${assignedProjects.length} assigned project${assignedProjects.length !== 1 ? 's' : ''}`} &middot;{' '}
+            {new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginLeft: 'auto' }}>
+          <button type="button" className="btn btn-sm btn-secondary" onClick={() => navTo('planning')}>
+            <ClipboardList size={14} /> Gantt Plan
+          </button>
+          <button type="button" className="btn btn-sm btn-secondary" onClick={() => navTo('approvals')}>
+            <FileText size={14} /> Approvals ({pendingProductApprovals})
+          </button>
+          <button type="button" className="btn btn-sm btn-secondary" onClick={() => navTo('communication')}>
+            <MessageSquare size={14} /> Team Chat
+          </button>
+          <button type="button" className="btn btn-sm btn-primary" onClick={() => navTo('issues')}>
+            <AlertTriangle size={14} /> Issues ({openIssues.length})
+          </button>
+        </div>
       </div>
-      <div className="card" style={{ marginBottom: 24 }}>
-        <div className="card-title" style={{ marginBottom: 12 }}>Client Appointments &amp; Site Visit Timings ({appointments.length})</div>
-        {appointments.length === 0 ? (
-          <div style={{ color: 'var(--text-on-dark-muted)', fontSize: '0.84rem' }}>No client appointments scheduled yet.</div>
+
+      {/* Primary Actionable KPI Cards */}
+      <div className="card-grid card-grid-4" style={{ marginBottom: 18 }}>
+        <PMStatTile
+          label={showingAllPortfolio ? 'Portfolio Projects' : 'My Projects'}
+          value={scopedProjects.length}
+          meta={`${activeProjectsCount} active site${activeProjectsCount !== 1 ? 's' : ''}`}
+          accent="blue"
+          icon={HardHat}
+          onClick={() => navTo('monitoring')}
+        />
+        <PMStatTile
+          label="Today's Attendance"
+          value={todayAtt ? `${todayAtt.present}/${todayAtt.total}` : '0'}
+          meta={todayAtt ? `Absent: ${todayAtt.absent} | Late: ${todayAtt.late}` : 'View attendance roll'}
+          accent="yellow"
+          icon={CheckCircle2}
+          onClick={() => navTo('attendance')}
+        />
+        <PMStatTile
+          label="Pending Approvals"
+          value={totalPendingQueue}
+          meta={`${pendingProductApprovals} materials • ${pendingAppointments + pendingSlots} visits`}
+          accent="green"
+          icon={FileText}
+          onClick={() => navTo('approvals')}
+        />
+        <PMStatTile
+          label="Open Site Issues"
+          value={openIssues.length}
+          meta={highIssuesCount > 0 ? `${highIssuesCount} high severity` : 'All tracked cleanly'}
+          accent="red"
+          icon={AlertTriangle}
+          onClick={() => navTo('issues')}
+        />
+      </div>
+
+      {/* Interactive Analytics + Command Action Hub */}
+      <div className="card-grid card-grid-2" style={{ marginBottom: 20 }}>
+        <PMProjectStatusDonut projects={scopedProjects} onClick={() => navTo('monitoring')} />
+
+        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <div className="card-title" style={{ marginBottom: 0 }}>
+              <BrandMark name="Quick Workflows" icon={TrendingUp} variant="green" size={26} />
+              <span>Action Center &amp; Shortcuts</span>
+            </div>
+            <span className="text-xs text-muted" style={{ fontFamily: 'var(--font-mono)' }}>
+              ₹{(totalSpent / 100000).toFixed(1)}L / ₹{(totalBudget / 100000).toFixed(1)}L ({budgetPct}%)
+            </span>
+          </div>
+
+          <div className="progress-bar" style={{ height: 8 }}>
+            <div className="progress-fill" style={{ width: `${budgetPct}%` }} />
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
+            {[
+              { label: 'Client Enquiries', count: `${newEnquiries} new`, sub: `${enquiries.length} total`, icon: Mail, target: 'enquiries' },
+              { label: 'Appointments & Slots', count: `${pendingAppointments + pendingSlots} pending`, sub: `${appointments.length} bookings`, icon: Calendar, target: 'appointments' },
+              { label: 'Cost Prediction', count: 'AI Forecast', sub: 'Budget variance', icon: Calculator, target: 'aicost' },
+              { label: 'Material Forecast', count: 'AI Plan', sub: 'Reorder alerts', icon: Boxes, target: 'aimaterial' },
+              { label: 'Equipment Fleet', count: `${operationalEquipment}/${equipment.length}`, sub: 'Operational', icon: Truck, target: 'equipment' },
+              { label: 'Team Communication', count: `${communication.length || 3} msgs`, sub: 'Site updates', icon: MessageSquare, target: 'communication' },
+            ].map(tile => {
+              const Icon = tile.icon;
+              return (
+                <button
+                  key={tile.target}
+                  type="button"
+                  onClick={() => navTo(tile.target)}
+                  style={{
+                    textAlign: 'left',
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    background: 'rgba(255,255,255,0.03)',
+                    border: '1px solid rgba(255,255,255,0.08)',
+                    color: 'var(--text-on-dark)',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+                    <Icon size={14} style={{ opacity: 0.8 }} />
+                    <ArrowRight size={12} style={{ opacity: 0.5 }} />
+                  </div>
+                  <div style={{ fontWeight: 700, fontSize: '0.82rem' }}>{tile.label}</div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-on-dark-muted)' }}>
+                    {tile.count} &middot; {tile.sub}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Filterable Project Portfolio Cards */}
+      <div className="card" style={{ marginBottom: 20 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+          <div className="card-title" style={{ marginBottom: 0 }}>
+            <BrandMark name="Assigned Projects" icon={HardHat} variant="blue" size={26} />
+            <span>{showingAllPortfolio ? 'Portfolio Projects' : 'My Assigned Projects'} ({filteredProjects.length})</span>
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {['all', 'Active', 'Planning', 'Completed'].map(st => (
+              <button
+                key={st}
+                type="button"
+                className={`btn btn-sm ${projectStatusTab === st ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => setProjectStatusTab(st)}
+              >
+                {st === 'all' ? 'All' : st}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {filteredProjects.length === 0 ? (
+          <div style={{ color: 'var(--text-on-dark-muted)', fontSize: '0.84rem', padding: 14, textAlign: 'center' }}>
+            No projects in this status category.
+          </div>
         ) : (
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr><th>Client</th><th>Date</th><th>Time Slot</th><th>Type</th><th>Project</th><th>Status</th></tr>
-              </thead>
-              <tbody>
-                {appointments.map(a => (
-                  <tr key={a.id}>
-                    <td style={{ fontWeight: 600 }}>{a.name}</td>
-                    <td>{a.date}</td>
-                    <td><span className="badge badge-blue">{a.time || '10:00 AM'}</span></td>
-                    <td>{a.type}</td>
-                    <td>{a.project}</td>
-                    <td><span className={`badge ${a.status === 'Confirmed' ? 'badge-green' : a.status === 'Completed' ? 'badge-blue' : 'badge-yellow'}`}>{a.status}</span></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="card-grid card-grid-2">
+            {filteredProjects.map(p => (
+              <div
+                key={p.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => navTo('monitoring')}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    navTo('monitoring');
+                  }
+                }}
+                style={{
+                  padding: '14px 16px',
+                  borderRadius: 10,
+                  background: 'rgba(255,255,255,0.03)',
+                  border: '1px solid rgba(255,255,255,0.08)',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                  <div>
+                    <div style={{ fontWeight: 800, fontSize: '0.96rem' }}>{p.name}</div>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--text-on-dark-muted)', display: 'flex', alignItems: 'center', gap: 5, marginTop: 2 }}>
+                      <MapPin size={12} /> {p.site} &middot; {p.type}
+                    </div>
+                  </div>
+                  <span className={`badge ${statusBadgeClass(p.status)}`}>{p.status}</span>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <div className="progress-bar" style={{ flex: 1 }}>
+                    <div className="progress-fill" style={{ width: `${p.progress}%` }} />
+                  </div>
+                  <span style={{ fontWeight: 700, fontSize: '0.82rem', fontFamily: 'var(--font-mono)' }}>{p.progress}%</span>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: '0.76rem', color: 'var(--text-on-dark-muted)' }}>
+                  <span style={{ fontFamily: 'var(--font-mono)' }}>
+                    Budget: ₹{(Number(p.budget) / 100000).toFixed(1)}L &middot; Spent: ₹{(Number(p.spent) / 100000).toFixed(1)}L
+                  </span>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button type="button" className="btn btn-sm btn-secondary" style={{ padding: '2px 8px', fontSize: '0.7rem' }} onClick={(e) => { e.stopPropagation(); navTo('planning'); }}>
+                      Gantt
+                    </button>
+                    <button type="button" className="btn btn-sm btn-secondary" style={{ padding: '2px 8px', fontSize: '0.7rem' }} onClick={(e) => { e.stopPropagation(); navTo('aicost'); }}>
+                      Cost AI
+                    </button>
+                    <button type="button" className="btn btn-sm btn-secondary" style={{ padding: '2px 8px', fontSize: '0.7rem' }} onClick={(e) => { e.stopPropagation(); navTo('aimaterial'); }}>
+                      Materials
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </div>
-      <div className="card">
-        <div className="card-title" style={{ marginBottom: 12 }}>Recent Client Enquiries ({enquiries.length})</div>
-        {enquiries.length === 0 ? (
-          <div style={{ color: 'var(--text-on-dark-muted)', fontSize: '0.84rem' }}>No client enquiries yet.</div>
-        ) : (
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr><th>Client</th><th>Type</th><th>Date</th><th>Message</th><th>Status</th></tr>
-              </thead>
-              <tbody>
-                {enquiries.slice(0, 6).map(e => (
-                  <tr key={e.id}>
-                    <td style={{ fontWeight: 600 }}>{e.name}</td>
-                    <td>{e.type}</td>
-                    <td>{e.date}</td>
-                    <td style={{ maxWidth: 260, color: 'var(--text-on-dark-muted)' }}>{e.msg}</td>
-                    <td><span className={`badge ${e.status === 'Contacted' ? 'badge-green' : e.status === 'Closed' ? 'badge-grey' : 'badge-blue'}`}>{e.status}</span></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+
+      {/* Interactive Tables Row: Client Appointments & Recent Enquiries */}
+      <div className="card-grid card-grid-2" style={{ marginBottom: 20 }}>
+        <div className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+            <div className="card-title" style={{ marginBottom: 0 }}>
+              <BrandMark name="Appointments" icon={Calendar} variant="peach" size={24} />
+              <span>Appointments &amp; Visits ({appointments.length})</span>
+            </div>
+            <button type="button" className="btn btn-sm btn-secondary" onClick={() => navTo('appointments')}>
+              Manage <ArrowRight size={12} />
+            </button>
           </div>
-        )}
+          {appointments.length === 0 ? (
+            <div style={{ color: 'var(--text-on-dark-muted)', fontSize: '0.84rem' }}>No client appointments scheduled yet.</div>
+          ) : (
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr><th>Client</th><th>Schedule</th><th>Project</th><th>Status</th></tr>
+                </thead>
+                <tbody>
+                  {appointments.slice(0, 5).map(a => (
+                    <tr
+                      key={a.id}
+                      onClick={() => navTo('appointments')}
+                      style={{ cursor: 'pointer' }}
+                      title="Open Appointments & Slots"
+                    >
+                      <td style={{ fontWeight: 600 }}>{a.name}</td>
+                      <td>
+                        <div style={{ fontSize: '0.78rem' }}>{a.date}</div>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-on-dark-muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                          <Clock size={10} /> {a.time || '10:00 AM'}
+                        </div>
+                      </td>
+                      <td style={{ fontSize: '0.78rem' }}>{a.project}</td>
+                      <td>
+                        <span className={`badge ${statusBadgeClass(a.status)}`}>
+                          {a.status === 'Confirmed' ? 'Approved' : a.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <div className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+            <div className="card-title" style={{ marginBottom: 0 }}>
+              <BrandMark name="Enquiries" icon={Mail} variant="blue" size={24} />
+              <span>Client Enquiries ({enquiries.length})</span>
+            </div>
+            <button type="button" className="btn btn-sm btn-secondary" onClick={() => navTo('enquiries')}>
+              Manage <ArrowRight size={12} />
+            </button>
+          </div>
+          {enquiries.length === 0 ? (
+            <div style={{ color: 'var(--text-on-dark-muted)', fontSize: '0.84rem' }}>No client enquiries yet.</div>
+          ) : (
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr><th>Client</th><th>Type</th><th>Message</th><th>Status</th></tr>
+                </thead>
+                <tbody>
+                  {enquiries.slice(0, 5).map(e => (
+                    <tr
+                      key={e.id}
+                      onClick={() => navTo('enquiries')}
+                      style={{ cursor: 'pointer' }}
+                      title="Open Manage Enquiries"
+                    >
+                      <td>
+                        <div style={{ fontWeight: 600 }}>{e.name}</div>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-on-dark-muted)' }}>{e.date}</div>
+                      </td>
+                      <td style={{ fontSize: '0.78rem' }}>{e.type}</td>
+                      <td style={{ maxWidth: 190, color: 'var(--text-on-dark-muted)', fontSize: '0.78rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {e.msg}
+                      </td>
+                      <td>
+                        <span className={`badge ${statusBadgeClass(e.status)}`}>{e.status}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
       </div>
-    </div>  );
+
+      {/* Bottom Row: Open Issues & Team Communication Snapshot */}
+      <div className="card-grid card-grid-2">
+        <div className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+            <div className="card-title" style={{ marginBottom: 0 }}>
+              <BrandMark name="Site Issues" icon={AlertTriangle} variant="green" size={24} />
+              <span>Site Issues ({openIssues.length} Open)</span>
+            </div>
+            <button type="button" className="btn btn-sm btn-secondary" onClick={() => navTo('issues')}>
+              View All <ArrowRight size={12} />
+            </button>
+          </div>
+          {issues.length === 0 ? (
+            <div style={{ color: 'var(--text-on-dark-muted)', fontSize: '0.84rem' }}>No site issues reported.</div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {issues.slice(0, 4).map(i => (
+                <div
+                  key={i.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => navTo('issues')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      navTo('issues');
+                    }
+                  }}
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 8,
+                    background: 'rgba(255,255,255,0.03)',
+                    border: '1px solid rgba(255,255,255,0.08)',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 10,
+                  }}
+                >
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: '0.85rem' }}>{i.title}</div>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--text-on-dark-muted)' }}>
+                      {i.project} &middot; {i.reporter} &middot; {i.date}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                    <span className={`badge ${statusBadgeClass(i.severity)}`}>{i.severity}</span>
+                    <span className={`badge ${statusBadgeClass(i.status)}`}>{i.status}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+            <div className="card-title" style={{ marginBottom: 0 }}>
+              <BrandMark name="Team Communication" icon={MessageSquare} variant="blue" size={24} />
+              <span>Team Communication Feed</span>
+            </div>
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => navTo('communication')}>
+              Open Chat <ArrowRight size={12} />
+            </button>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {(communication.length > 0
+              ? communication.slice(-3).reverse().map((m, idx) => ({
+                  id: m.message_id || idx,
+                  sender: m.sender_role ? `${m.sender_role.toUpperCase()} Team` : 'Team Update',
+                  text: m.message_text || '',
+                  meta: m.sent_at ? new Date(m.sent_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'Recent',
+                }))
+              : [
+                  { id: 'c1', sender: 'Civil Engineer', text: 'Foundation work completed on Block A. Starting columns tomorrow.', meta: '9:30 AM' },
+                  { id: 'c2', sender: 'Material Manager', text: 'Cement stock reorder scheduled — arriving Thursday morning.', meta: '11:15 AM' },
+                  { id: 'c3', sender: 'Safety Manager', text: 'Weekly PPE & scaffold inspection completed; 2 items under review.', meta: '2:00 PM' },
+                ]
+            ).map(msg => (
+              <div
+                key={msg.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => navTo('communication')}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    navTo('communication');
+                  }
+                }}
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: 8,
+                  background: 'rgba(255,255,255,0.03)',
+                  border: '1px solid rgba(255,255,255,0.08)',
+                  cursor: 'pointer',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 3 }}>
+                  <span style={{ fontWeight: 700, fontSize: '0.82rem' }}>{msg.sender}</span>
+                  <span style={{ fontSize: '0.72rem', color: 'var(--text-on-dark-muted)' }}>{msg.meta}</span>
+                </div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-on-dark-muted)', lineHeight: 1.45 }}>
+                  {msg.text}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }
 
-// ======== GANTT CHART / PROJECT PLANNING ========
+// ======== UNIFIED PROJECT PLANNING & MONITORING ========
+export { default as ProjectPlanningMonitoring } from './ProjectPlanningMonitoring';
+
 export function ProjectPlanning() {
-  const WEEK_COUNT = 44;
-  const statusColors = { done: '#4a7c59', active: '#8b4513', pending: '#3a3a3a' };
-
-  return (
-    <div>      <div className="page-header">        <div>          <div className="page-title">Project Planning — Gantt Chart</div>          <div className="page-subtitle">Skyline Tower Phase-1 — Task Schedule</div>        </div>      </div>
-      <div className="card"style={{ overflowX: 'auto' }}>        <div style={{ minWidth: 700 }}>          {/* Header */}
-          <div style={{ display: 'flex', marginBottom: 8 }}>            <div style={{ width: 180, flexShrink: 0 }} />            <div style={{ flex: 1, display: 'flex' }}>              {Array.from({ length: 12 }, (_, i) =>(
-                <div key={i} style={{ flex: 1, textAlign: 'center', fontSize: '0.7rem', color: 'var(--text-on-dark-muted)', borderLeft: '1px solid rgba(255,255,255,0.04)' }}>                  W{i * 4 + 1}
-                </div>              ))}
-            </div>          </div>          {/* Rows */}
-          {GANTT_DATA.map(task =>(
-            <div key={task.id} style={{ display: 'flex', alignItems: 'center', marginBottom: 6 }}>              <div style={{ width: 180, flexShrink: 0, fontSize: '0.8rem', color: 'var(--text-on-dark-muted)', paddingRight: 10 }}>                <div style={{ fontWeight: 600, color: 'var(--text-on-dark)', fontSize: '0.78rem' }}>{task.task}</div>                <div style={{ fontSize: '0.7rem' }}>{task.assignee}</div>              </div>              <div style={{ flex: 1, height: 26, background: 'rgba(255,255,255,0.03)', borderRadius: 4, position: 'relative', overflow: 'hidden' }}>                <div style={{
-                  position: 'absolute',
-                  left: `${(task.start / WEEK_COUNT) * 100}%`,
-                  width: `${(task.duration / WEEK_COUNT) * 100}%`,
-                  height: '100%',
-                  background: statusColors[task.status],
-                  borderRadius: 4,
-                  display: 'flex', alignItems: 'center', paddingLeft: 6,
-                  fontSize: '0.68rem', color: '#fff', fontWeight: 600,
-                }}>                  {task.status === 'done' ? '' : task.status === 'active' ? '▶' : '○'}
-                </div>              </div>            </div>          ))}
-          {/* Legend */}
-          <div style={{ display: 'flex', gap: 16, marginTop: 12 }}>            {[['Done', '#4a7c59'], ['Active', '#8b4513'], ['Pending', '#3a3a3a']].map(([l, c]) =>(
-              <div key={l} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.75rem', color: 'var(--text-on-dark-muted)' }}>                <div style={{ width: 14, height: 10, background: c, borderRadius: 2 }} />{l}
-              </div>            ))}
-          </div>        </div>      </div>    </div>  );
+  return <ProjectPlanningMonitoring initialTab="gantt" />;
 }
 
-// ======== PM MONITORING ========
 export function PMMonitoring() {
-  const { projects } = useApp();
-  const { user } = useAuth();
-  const myProjects = projects.filter(p =>p.pm === user?.name);
-
-  return (
-    <div>      <div className="page-header">        <div>          <div className="page-title">Project Monitoring</div>          <div className="page-subtitle">S-Curve analysis and delay tracking</div>        </div>      </div>
-      {myProjects.map(p =>{
-        const budgetUsedPct = Math.round((p.spent / p.budget) * 100);
-        const isOverBudget = budgetUsedPct >p.progress;
-        return (
-          <div key={p.id} className="card"style={{ marginBottom: 18 }}>            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>              <div>                <div style={{ fontWeight: 800, fontSize: '1rem' }}>{p.name}</div>                <div style={{ fontSize: '0.8rem', color: 'var(--text-on-dark-muted)' }}>{p.site}</div>              </div>              <span className={`badge ${p.status === 'Active' ? 'badge-green' : 'badge-grey'}`}>{p.status}</span>            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>              <div>                <div style={{ fontSize: '0.78rem', color: 'var(--text-on-dark-muted)', marginBottom: 5 }}>Physical Progress</div>                <div className="progress-bar">                  <div className="progress-fill"style={{ width: `${p.progress}%` }} />                </div>                <div style={{ marginTop: 4, fontSize: '0.78rem', fontWeight: 700 }}>{p.progress}% complete</div>              </div>              <div>                <div style={{ fontSize: '0.78rem', color: 'var(--text-on-dark-muted)', marginBottom: 5 }}>Budget Utilized</div>                <div className="progress-bar">                  <div className={`progress-fill ${isOverBudget ? '' : 'green'}`} style={{ width: `${Math.min(budgetUsedPct, 100)}%`, background: isOverBudget ? 'var(--col-red)' : undefined }} />                </div>                <div style={{ marginTop: 4, fontSize: '0.78rem', fontWeight: 700, color: isOverBudget ? '#e88' : 'inherit' }}>                  {budgetUsedPct}% {isOverBudget ? 'Over budget pace' : 'On track'}
-                </div>              </div>            </div>
-            <div style={{ marginTop: 14, display: 'flex', gap: 14, fontSize: '0.82rem', flexWrap: 'wrap' }}>              <div>Start: <strong>{p.startDate}</strong></div>              <div>End: <strong>{p.endDate}</strong></div>              <div>Budget: <strong>₹{(p.budget / 100000).toFixed(1)}L</strong></div>              <div>Spent: <strong>₹{(p.spent / 100000).toFixed(1)}L</strong></div>            </div>          </div>        );
-      })}
-    </div>  );
+  return <ProjectPlanningMonitoring initialTab="monitoring" />;
 }
 
 // ======== PM AI COST PREDICTION ========
@@ -267,30 +777,5 @@ export function CEAttendance() {
       </div>    </div>  );
 }
 
-// ======== PM MANAGE ISSUES ========
-export function PMIssues() {
-  const { issues, addIssue, resolveIssue } = useApp();
-  const { showToast } = useAuth();
-  const [showModal, setShowModal] = useState(false);
-  const [form, setForm] = useState({ title: '', project: '', severity: 'Medium', category: 'Structural', reporter: 'Project Manager' });
-
-  function handleSubmit(e) {
-    e.preventDefault();
-    addIssue(form);
-    showToast('Issue reported!', 'success');
-    setShowModal(false);
-  }
-
-  return (
-    <div>      <div className="page-header">        <div>          <div className="page-title">Manage Issues</div>          <div className="page-subtitle">{issues.filter(i =>i.status === 'Open').length} open issues</div>        </div>        <button className="btn btn-primary"onClick={() =>setShowModal(true)}>Report Issue</button>      </div>
-      <div className="table-wrap">        <table className="data-table">          <thead><tr><th>Issue</th><th>Category</th><th>Project</th><th>Reporter</th><th>Severity</th><th>Status</th><th>Action</th></tr></thead>          <tbody>            {issues.map(issue =>(
-              <tr key={issue.id}>                <td style={{ fontWeight: 600 }}>{issue.title}</td>                <td>{issue.category}</td>                <td style={{ fontSize: '0.8rem', color: 'var(--text-on-dark-muted)' }}>{issue.project}</td>                <td>{issue.reporter}</td>                <td><span className={`badge ${issue.severity === 'High' ? 'badge-red' : issue.severity === 'Medium' ? 'badge-yellow' : 'badge-grey'}`}>{issue.severity}</span></td>                <td><span className={`badge ${issue.status === 'Resolved' ? 'badge-green' : issue.status === 'In Progress' ? 'badge-yellow' : 'badge-red'}`}>{issue.status}</span></td>                <td>                  {issue.status !== 'Resolved' && (
-                    <button className="btn btn-sm btn-success"onClick={() =>{ resolveIssue(issue.id); showToast('Issue resolved', 'success'); }}>Resolve</button>                  )}
-                </td>              </tr>            ))}
-          </tbody>        </table>      </div>
-      {showModal && (
-        <div className="modal-overlay"onClick={() =>setShowModal(false)}>          <div className="modal-box"onClick={e =>e.stopPropagation()}>            <div className="modal-header">              <div className="modal-title">Report Issue</div>              <button className="btn-icon"onClick={() =>setShowModal(false)}></button>            </div>            <form onSubmit={handleSubmit}>              <div className="modal-body">                <div className="form-group">                  <label className="form-label">Issue Title *</label>                  <input className="form-control"value={form.title} onChange={e =>setForm(f =>({ ...f, title: e.target.value }))} required />                </div>                <div className="form-row form-row-2">                  <div className="form-group">                    <label className="form-label">Severity</label>                    <select className="form-control"value={form.severity} onChange={e =>setForm(f =>({ ...f, severity: e.target.value }))}>                      {['Low', 'Medium', 'High'].map(s =><option key={s}>{s}</option>)}
-                    </select>                  </div>                  <div className="form-group">                    <label className="form-label">Category</label>                    <select className="form-control"value={form.category} onChange={e =>setForm(f =>({ ...f, category: e.target.value }))}>                      {['Structural', 'Electrical', 'Plumbing', 'Safety', 'Equipment'].map(c =><option key={c}>{c}</option>)}
-                    </select>                  </div>                </div>                <div className="form-group">                  <label className="form-label">Project</label>                  <input className="form-control"value={form.project} onChange={e =>setForm(f =>({ ...f, project: e.target.value }))} />                </div>              </div>              <div className="modal-footer">                <button type="button"className="btn btn-secondary"onClick={() =>setShowModal(false)}>Cancel</button>                <button type="submit"className="btn btn-primary">Report</button>              </div>            </form>          </div>        </div>      )}
-    </div>  );
-}
+// ======== UNIFIED INCIDENT & ISSUE MANAGEMENT ========
+export { default as PMIssues } from '../common/ManageIssues';

@@ -193,16 +193,29 @@ export default function AdminDashboard({ onNav }) {
       <div className="card-grid card-grid-2">        <div className="card" onClick={() => onNav?.('projects')} role="button" tabIndex={0} style={{ cursor: 'pointer' }}>          <div className="card-title mb-16">            <BrandMark name="Active Projects"icon={ClipboardList} variant="blue"size={26} />            <span>Active Projects</span>          </div>          <div className="table-wrap">            <table className="data-table">              <thead>                <tr><th>Project</th><th>Type</th><th>Site</th><th>PM</th><th>Progress</th><th>Budget</th><th>Status</th></tr>              </thead>              <tbody>                {projects.slice(0, 4).map(p =>(
                   <tr key={p.id}>                    <td style={{ fontWeight: 600 }}>{p.name}</td>                    <td className="text-xs text-muted">{p.type}</td>                    <td className="text-xs">{p.site}</td>                    <td className="text-xs">{p.pm}</td>                    <td style={{ minWidth: 90 }}>                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>                        <div className="progress-bar"style={{ flex: 1 }}>                          <div className={`progress-fill ${p.progress >= 75 ? 'green' : ''}`} style={{ width: `${p.progress}%`, background: p.progress >= 75 ? 'var(--col-green)' : 'var(--col-blue-light)' }} />                        </div>                        <span className="text-xs text-mono">{p.progress}%</span>                      </div>                    </td>                    <td className="text-mono text-xs">₹{(p.budget / 100000).toFixed(1)}L</td>                    <td><span className={`badge ${p.status === 'Active' ? 'badge-green' : p.status === 'Completed' ? 'badge-blue' : 'badge-grey'}`}>{p.status}</span></td>                  </tr>                ))}
               </tbody>            </table>          </div>        </div>
-        <div className="card" onClick={() => onNav?.('safety')} role="button" tabIndex={0} style={{ cursor: 'pointer' }}>          <div className="card-title mb-16">            <BrandMark name="Site Issues"icon={AlertTriangle} variant="green"size={26} />            <span>Site Issues ({openIssues} Open)</span>          </div>          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>            {issues.map(i =>(
+        <div className="card" onClick={() => onNav?.('issues')} role="button" tabIndex={0} style={{ cursor: 'pointer' }}>          <div className="card-title mb-16">            <BrandMark name="Site Issues"icon={AlertTriangle} variant="green"size={26} />            <span>Site Issues ({openIssues} Open)</span>          </div>          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>            {issues.map(i =>(
               <div key={i.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: 'rgba(255,255,255,0.04)', borderRadius: 8, border: '1px solid rgba(255,255,255,0.08)' }}>                <div>                  <div style={{ fontWeight: 600, fontSize: '0.86rem' }}>{i.title}</div>                  <div className="text-xs text-muted">{i.project} · {i.reporter} · {i.date}</div>                </div>                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>                  <span className={`badge ${i.severity === 'High' ? 'badge-red' : i.severity === 'Medium' ? 'badge-blue' : 'badge-grey'}`}>{i.severity}</span>                  <span className={`badge ${i.status === 'Resolved' ? 'badge-green' : 'badge-blue'}`}>{i.status}</span>                </div>              </div>            ))}
             {issues.length === 0 && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-on-dark-muted)', fontSize: '0.84rem' }}>                <CheckCircle2 size={16} color="var(--col-green-light)" />                <span>No active issues logged.</span>              </div>            )}
           </div>        </div>      </div>
       {/* Equipment Quick Summary */}
-      <div className="card mt-20" onClick={() => onNav?.('equipment')} role="button" tabIndex={0} style={{ cursor: 'pointer' }}>        <div className="card-title mb-16">          <BrandMark name="Equipment Overview"icon={Truck} variant="blue"size={26} />          <span>Equipment Overview</span>        </div>        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>          <div className="badge badge-green"style={{ fontSize: '0.82rem', padding: '6px 14px' }}>            Operational: {useApp().equipment.filter(e =>e.status === 'Operational' || e.status === 'In Use').length}
-          </div>          <div className="badge badge-blue"style={{ fontSize: '0.82rem', padding: '6px 14px' }}>            Under Maintenance: {useApp().equipment.filter(e =>e.status === 'Under Maintenance').length}
-          </div>          <div className="badge badge-grey"style={{ fontSize: '0.82rem', padding: '6px 14px' }}>            Idle: {useApp().equipment.filter(e =>e.status === 'Idle').length}
-          </div>        </div>      </div>
+      <div className="card mt-20" onClick={() => onNav?.('equipment')} role="button" tabIndex={0} style={{ cursor: 'pointer' }}>
+        <div className="card-title mb-16">
+          <BrandMark name="Equipment Overview" icon={Truck} variant="blue" size={26} />
+          <span>Equipment Overview</span>
+        </div>
+        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+          <div className="badge badge-green" style={{ fontSize: '0.82rem', padding: '6px 14px' }}>
+            Operational: {equipment.filter(e => e.status === 'Operational' || e.status === 'In Use').length}
+          </div>
+          <div className="badge badge-blue" style={{ fontSize: '0.82rem', padding: '6px 14px' }}>
+            Under Maintenance: {equipment.filter(e => e.status === 'Under Maintenance').length}
+          </div>
+          <div className="badge badge-grey" style={{ fontSize: '0.82rem', padding: '6px 14px' }}>
+            Idle: {equipment.filter(e => e.status === 'Idle').length}
+          </div>
+        </div>
+      </div>
       {showCreateUser && <CreateUserModal onClose={() => setShowCreateUser(false)} />}
     </div>  );
 }

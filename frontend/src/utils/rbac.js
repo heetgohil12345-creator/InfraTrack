@@ -40,7 +40,7 @@ export const ROLE_CONFIG = {
     allowedPages: [
       'dashboard', 'company', 'projects', 'staff', 'inventory', 'salaries',
       'payments', 'reports', 'equipment', 'approvals', 'amenities',
-      'infrastructure', 'safety', 'gallery', 'enquiries', 'appointments', 'slots', 'settings',
+      'infrastructure', 'safety', 'issues', 'gallery', 'enquiries', 'appointments', 'slots', 'settings',
     ],
     permissions: [
       'portal:admin',
@@ -52,6 +52,7 @@ export const ROLE_CONFIG = {
       'inventory:manage',
       'equipment:manage',
       'safety:manage',
+      'issues:manage',
       'galleries:manage',
       'appointments:manage',
       'enquiries:manage',
@@ -113,7 +114,7 @@ export const ROLE_CONFIG = {
     defaultPage: 'dashboard',
     allowedPages: [
       'dashboard', 'inventory', 'purchase', 'equipment',
-      'status', 'feedback', 'attendance', 'profile',
+      'status', 'feedback', 'issues', 'attendance', 'profile',
     ],
     permissions: [
       'portal:material',
@@ -121,6 +122,7 @@ export const ROLE_CONFIG = {
       'materials:purchase',
       'equipment:manage',
       'vendors:review',
+      'issues:report',
       'attendance:mark',
     ],
   },
@@ -132,12 +134,13 @@ export const ROLE_CONFIG = {
     department: 'Safety Management',
     defaultPage: 'dashboard',
     allowedPages: [
-      'dashboard', 'checklist', 'fire', 'accident', 'attendance', 'profile',
+      'dashboard', 'checklist', 'fire', 'accident', 'issues', 'attendance', 'profile',
     ],
     permissions: [
       'portal:safety',
       'safety:manage',
       'incidents:report',
+      'issues:manage',
       'attendance:mark',
     ],
   },
@@ -216,10 +219,51 @@ export function canAccessPortal(userRole, portalRole) {
   return userRole === portalRole;
 }
 
-export function canAccessPage(userRole, portalRole, pageKey) {
+export const PROTECTED_PAGES_BY_ROLE = {
+  [ROLES.ADMIN]: ['dashboard', 'settings'],
+  [ROLES.PM]: ['dashboard'],
+  [ROLES.CIVIL]: ['dashboard'],
+  [ROLES.MATERIAL]: ['dashboard'],
+  [ROLES.SAFETY]: ['dashboard'],
+  [ROLES.CLIENT]: ['dashboard'],
+};
+
+export function getEffectiveAllowedPages(role, rbacOverrides = null) {
+  const normalized = normalizeRole(role);
+  const cfg = ROLE_CONFIG[normalized];
+  if (!cfg) return [];
+  const basePages = cfg.allowedPages || [];
+  const roleOverride = rbacOverrides && typeof rbacOverrides === 'object' ? rbacOverrides[normalized] : null;
+  if (!roleOverride) return basePages;
+
+  const protectedSet = new Set(PROTECTED_PAGES_BY_ROLE[normalized] || ['dashboard']);
+  const disabledSet = new Set(
+    Array.isArray(roleOverride.disabledPages)
+      ? roleOverride.disabledPages.filter(p => !protectedSet.has(p))
+      : []
+  );
+  const enabledList = Array.isArray(roleOverride.enabledPages) ? roleOverride.enabledPages : [];
+  const merged = [...basePages.filter(p => !disabledSet.has(p))];
+  enabledList.forEach(p => {
+    if (!disabledSet.has(p) && !merged.includes(p)) merged.push(p);
+  });
+  return merged;
+}
+
+export function isPageFeatureEnabled(pageKey, role, features = null) {
+  if (!features || typeof features !== 'object') return true;
+  if (role === ROLES.CLIENT && pageKey === 'chatbot' && features.clientSupportChatbot === false) {
+    return false;
+  }
+  return true;
+}
+
+export function canAccessPage(userRole, portalRole, pageKey, rbacOverrides = null, features = null) {
   if (!canAccessPortal(userRole, portalRole)) return false;
   const cfg = ROLE_CONFIG[userRole];
-  return cfg.allowedPages.includes(pageKey || cfg.defaultPage);
+  const resolvedPage = pageKey || cfg.defaultPage;
+  if (!isPageFeatureEnabled(resolvedPage, userRole, features)) return false;
+  return getEffectiveAllowedPages(userRole, rbacOverrides).includes(resolvedPage);
 }
 
 export function hasPermission(userRole, permission) {

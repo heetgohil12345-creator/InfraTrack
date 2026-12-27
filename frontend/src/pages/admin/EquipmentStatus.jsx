@@ -8,7 +8,7 @@ import { useAuth } from '../../context/AuthContext';
 import { ROLES, normalizeRole, isPrimaryAdminEmail } from '../../utils/rbac';
 import BrandMark from '../../components/common/BrandMark';
 import InfraDatePicker from '../../components/common/InfraDatePicker';
-import { getActiveBranchNames, getUnifiedLocationHierarchy, matchesBranchLocation, matchesUnifiedLocation } from '../../utils/locations';
+import { getUnifiedLocationHierarchy, matchesUnifiedLocation } from '../../utils/locations';
 import UnifiedLocationFilter from '../../components/common/UnifiedLocationFilter';
 
 const STATUS_OPTIONS = ['Operational', 'In Use', 'Under Maintenance', 'Idle'];
@@ -66,7 +66,6 @@ export default function EquipmentStatus({ readOnly = false }) {
   const fileInputRef = useRef(null);
   const cameraCaptureInputRef = useRef(null);
 
-  const activeBranchLocations = getActiveBranchNames(branches);
   const activeProjects = projects.filter(p => String(p.status || '').toLowerCase() === 'active');
   const activeEquipmentTypes = equipmentTypes.filter(t => t.isActive !== false).map(t => t.name);
   const { allOptions: unifiedLocations } = getUnifiedLocationHierarchy(branches, projects);
@@ -127,15 +126,15 @@ export default function EquipmentStatus({ readOnly = false }) {
     setInlineTypeAdd(false);
     setInlineTypeName('');
     const defaultProj = activeProjects[0];
-    const defaultBranch = activeBranchLocations.find(b => matchesBranchLocation(defaultProj?.site, b, branches))
-      || activeBranchLocations[0]
+    const defaultLocation = unifiedLocations.find(loc => matchesUnifiedLocation(defaultProj?.site, loc, branches, projects))
+      || unifiedLocations[0]
       || '';
-    setSelectedBranch(defaultBranch);
+    setSelectedBranch(defaultLocation);
     setForm({
       ...EMPTY_FORM,
       type: activeEquipmentTypes[0] || '',
       project: defaultProj?.name || '-',
-      physicalLocation: defaultBranch || '',
+      physicalLocation: defaultLocation || '',
       lastService: new Date().toISOString().split('T')[0],
       imageUrls: [],
     });
@@ -147,13 +146,13 @@ export default function EquipmentStatus({ readOnly = false }) {
     setSelected(item);
     setInlineTypeAdd(false);
     setInlineTypeName('');
-    const matchedBranch = activeBranchLocations.find(b => matchesBranchLocation(item.physicalLocation, b, branches)) || '';
+    const matchedLocation = unifiedLocations.find(loc => matchesUnifiedLocation(item.physicalLocation, loc, branches, projects, item.project)) || '';
     const isProjActive = activeProjects.some(p => p.name === item.project);
-    setSelectedBranch(matchedBranch);
+    setSelectedBranch(matchedLocation);
     setForm({
       name: item.name || '',
       type: item.type || activeEquipmentTypes[0] || '',
-      physicalLocation: item.physicalLocation || matchedBranch || '',
+      physicalLocation: item.physicalLocation || matchedLocation || '',
       status: item.status || 'Operational',
       project: isProjActive ? item.project : '-',
       operator: item.operator || '',
@@ -303,8 +302,8 @@ export default function EquipmentStatus({ readOnly = false }) {
       showToast('Please select an Equipment Type.', 'error');
       return;
     }
-    if (activeBranchLocations.length > 0 && !selectedBranch) {
-      showToast('Please select an active Site Location from Company Management.', 'error');
+    if (unifiedLocations.length > 0 && !selectedBranch) {
+      showToast('Please select a Site Location (branch or project).', 'error');
       return;
     }
     if (!form.physicalLocation.trim()) {
@@ -810,30 +809,20 @@ export default function EquipmentStatus({ readOnly = false }) {
 
                 <div className="form-row form-row-2">
                   <div className="form-group">
-                    <label className="form-label">Site Location * (Active Branches)</label>
-                    <select
-                      className="form-control"
+                    <label className="form-label">Site Location *</label>
+                    <UnifiedLocationFilter
+                      includeAllOption={false}
+                      required={unifiedLocations.length > 0}
                       value={selectedBranch}
-                      onChange={e => {
-                        const branchName = e.target.value;
-                        setSelectedBranch(branchName);
-                        if (branchName) {
-                          setForm(f => ({ ...f, physicalLocation: branchName }));
+                      onChange={locName => {
+                        setSelectedBranch(locName);
+                        if (locName) {
+                          setForm(f => ({ ...f, physicalLocation: locName }));
                         }
                       }}
-                      required={activeBranchLocations.length > 0}
-                    >
-                      {activeBranchLocations.length === 0 ? (
-                        <option value="">No active sub-branches in Company Management</option>
-                      ) : (
-                        <>
-                          <option value="">Select Site Location...</option>
-                          {activeBranchLocations.map(branch => (
-                            <option key={branch} value={branch}>{branch}</option>
-                          ))}
-                        </>
-                      )}
-                    </select>
+                      ariaLabel="Site Location"
+                      style={{ width: '100%' }}
+                    />
                   </div>
                   <div className="form-group">
                     <label className="form-label">Exact Physical Location *</label>

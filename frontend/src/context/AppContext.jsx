@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { supabase, createEphemeralAuthClient } from '@backend/supabaseClient';
 import { useAuth } from './AuthContext';
-import { sanitizeObject, isGmailAddress, isAlphabeticalName, isValidIndianPhone, GMAIL_ONLY_ERROR, PHONE_FORMAT_ERROR, ALPHA_NAME_ERROR } from '../utils/sanitize';
+import { sanitizeObject, sanitizeText, isGmailAddress, isAlphabeticalName, isValidIndianPhone, GMAIL_ONLY_ERROR, PHONE_FORMAT_ERROR, ALPHA_NAME_ERROR } from '../utils/sanitize';
 import { isPrimaryAdminEmail, normalizeRole, ROLES, getRoleConfig, isValidRole, loadCustomRoleTypes, saveCustomRoleTypes, saveUserCustomRoleForEmail, buildCustomRoleKey, buildCustomEmailTag, resolveRoleSelection, getAllRoleOptions, applyCustomRoleMetadata } from '../utils/rbac';
 import { getActiveBranchNames } from '../utils/locations';
 import {
@@ -16,12 +16,40 @@ const USER_AUDIT_LOG_KEY = 'infratrack_user_audit_log';
 const SALARY_PROFILES_KEY = 'infratrack_salary_profiles';
 const SALARIES_STORAGE_KEY = 'infratrack_salaries_store';
 const SALARY_AUDIT_LOG_KEY = 'infratrack_salary_audit_log';
-const GALLERY_STORAGE_KEY = 'infratrack_gallery_items_v2';
+const GALLERY_STORAGE_KEY = 'infratrack_gallery_items_v3';
 const APPOINTMENTS_STORAGE_KEY = 'infratrack_appointments_v1';
+const SLOTS_STORAGE_KEY = 'infratrack_slots_v2';
 const ENQUIRIES_STORAGE_KEY = 'infratrack_enquiries_v1';
 const PAYMENTS_STORAGE_KEY = 'infratrack_payments_v1';
 const PROJECT_TYPES_STORAGE_KEY = 'infratrack_project_types_v1';
+const PROJECT_TASKS_STORAGE_KEY = 'infratrack_project_tasks_v1';
+const ISSUES_STORAGE_KEY = 'infratrack_issues_v2';
+const ISSUE_NOTIFS_STORAGE_KEY = 'infratrack_issue_notifications_v1';
 const EQUIPMENT_TYPES_STORAGE_KEY = 'infratrack_equipment_types_v1';
+const SAFETY_AUDIT_LOGS_STORAGE_KEY = 'infratrack_safety_audit_logs_v1';
+
+const INITIAL_SAFETY_AUDIT_LOGS = [
+  {
+    id: 'audit-2026-12-w3',
+    auditDate: '2026-12-18',
+    submittedBy: 'Yash Sharma',
+    submittedRole: 'safety',
+    totalRules: 12,
+    checkedCount: 11,
+    scorePct: 92,
+    notes: 'Weekly tower perimeter and PPE walkthrough completed cleanly',
+  },
+  {
+    id: 'audit-2026-11-w4',
+    auditDate: '2026-11-24',
+    submittedBy: 'Yash Sharma',
+    submittedRole: 'safety',
+    totalRules: 12,
+    checkedCount: 10,
+    scorePct: 83,
+    notes: 'Scaffolding boards re secured after wind advisory',
+  },
+];
 
 const INITIAL_EQUIPMENT_TYPES = [
   { id: 1, name: 'Crane', description: 'Tower cranes, mobile cranes, and heavy vertical hoisting systems', isActive: true },
@@ -68,15 +96,15 @@ const INITIAL_INFRASTRUCTURE = [
 ];
 
 const INITIAL_SLOTS = [
-  { id: 1, date: '2026-12-20', timeFrom: '09:00', timeTo: '10:00', capacity: 3, type: 'Site Visit' },
-  { id: 2, date: '2026-12-20', timeFrom: '11:00', timeTo: '12:00', capacity: 2, type: 'Consultation' },
-  { id: 3, date: '2026-12-21', timeFrom: '14:00', timeTo: '15:00', capacity: 4, type: 'Meeting' },
+  { id: 1, date: '2026-12-28', timeFrom: '09:00', timeTo: '10:00', capacity: 3, type: 'Site Visit', project: 'Skyline Tower Phase-1', requestedBy: '', requestedEmail: '', notes: 'Morning site inspection & walkthrough window', status: 'Approved' },
+  { id: 2, date: '2026-12-29', timeFrom: '11:00', timeTo: '12:00', capacity: 2, type: 'Consultation', project: 'Tech Park Complex', requestedBy: '', requestedEmail: '', notes: 'Architecture & specification briefing', status: 'Approved' },
+  { id: 3, date: '2026-12-30', timeFrom: '14:00', timeTo: '15:00', capacity: 4, type: 'Meeting', project: 'Metro Bridge East', requestedBy: '', requestedEmail: '', notes: 'Progress milestone & client review session', status: 'Approved' },
 ];
 
 const INITIAL_BRANCHES = [
-  { id: 1, companyId: 1, name: 'Ahmedabad HQ', type: 'Headquarters', address: 'GIDC Industrial Estate, Ahmedabad - 382445', head: 'Manthan Kansara', phone: '79-4000-1234', email: 'ahm@infratrack.co.in' },
-  { id: 2, companyId: 1, name: 'Surat Branch', type: 'Branch Office', address: 'Ring Road, Surat - 395003', head: 'Kavya Joshi', phone: '261-4500-900', email: 'surat@infratrack.co.in' },
-  { id: 3, companyId: 1, name: 'Vadodara Branch', type: 'Branch Office', address: 'Alkapuri, Vadodara - 390007', head: 'Heet Gohil', phone: '265-4600-800', email: 'vadodara@infratrack.co.in' },
+  { id: 1, companyId: 1, name: 'Ahmedabad HQ', type: 'Headquarters', address: 'GIDC Industrial Estate, Ahmedabad - 382445', head: 'Kavya Joshi', phone: '9825001234', email: 'ahm.infratrack@gmail.com' },
+  { id: 2, companyId: 1, name: 'Surat Branch', type: 'Branch Office', address: 'Ring Road, Surat - 395003', head: 'Kavya Joshi', phone: '9825009001', email: 'surat.infratrack@gmail.com' },
+  { id: 3, companyId: 1, name: 'Vadodara Branch', type: 'Branch Office', address: 'Alkapuri, Vadodara - 390007', head: 'Heet Gohil', phone: '9825008001', email: 'vadodara.infratrack@gmail.com' },
 ];
 
 const INITIAL_VENDORS = [
@@ -95,51 +123,146 @@ const INITIAL_SYSTEM_ALERTS = [
 const INITIAL_GALLERY = [
   {
     id: 1,
-    title: 'INFRATRACK Premium 2 & 3 BHK Residences',
+    title: 'Skyline Tower — 2 & 3 BHK Architectural Floor Plans',
     project: 'Skyline Tower Phase-1',
-    tag: 'Brochure',
-    price: '₹78 Lakhs – ₹1.18 Cr',
-    area: '1,250 – 1,850 Sq.Ft.',
-    amenities: 'Rooftop Lounge, Gymnasium, 24/7 Security, CCTV, Covered Parking, Smart Home Features',
-    description: 'Premium 2 & 3 BHK urban residences featuring spacious living rooms, modular kitchens, multi-balconies, and servant room option in 3 BHK layouts.',
-    imageUrl: '/gallery/residences-brochure.webp',
-    date: '2026-12-09',
-  },
-  {
-    id: 2,
-    title: '2 BHK & 3 BHK Architectural Floor Plans',
-    project: 'Skyline Tower Phase-1',
-    tag: 'Floor Plan',
+    tag: 'Floor Plans',
     price: '₹78L (2 BHK) | ₹1.18 Cr (3 BHK)',
     area: '1,250 Sq.Ft. / 1,850 Sq.Ft.',
     amenities: 'Master Bedroom, Modular Kitchen, 2–3 Bathrooms, Private Balcony',
-    description: 'Complete 2 BHK (1,250 Sq.Ft.) and 3 BHK (1,850 Sq.Ft.) floor plans showing living/dining zones, bedrooms, bathrooms, kitchen, and balcony dimensions.',
+    description: 'Dimensioned 2 BHK and 3 BHK tower floor plans showing living, dining, bedrooms, and balcony layouts for Skyline Tower Phase-1 in Ahmedabad.',
     imageUrl: '/gallery/floor-plan.jpg',
-    date: '2026-12-09',
+    imageUrls: ['/gallery/floor-plan.jpg', '/gallery/residences-brochure.webp'],
+    date: '2026-12-22',
+  },
+  {
+    id: 2,
+    title: 'Skyline Tower — Modern Residence Interior Views',
+    project: 'Skyline Tower Phase-1',
+    tag: 'Interior Views',
+    price: '₹78 Lakhs – ₹1.18 Cr',
+    area: '1,850 Sq.Ft. Sample Flat',
+    amenities: 'Fluted Timber Paneling, Italian Marble, Cove Lighting, Smart Home Controls',
+    description: 'High-resolution interior views of the sample residence living lounge, dining suite, and balcony city vista.',
+    imageUrl: '/gallery/interior-living.jpg',
+    imageUrls: ['/gallery/interior-living.jpg', '/gallery/residences-brochure.webp'],
+    date: '2026-12-24',
   },
   {
     id: 3,
-    title: 'Front Elevation — Main Building',
+    title: 'Skyline Tower — Rooftop Lounge & Tower Elevation',
     project: 'Skyline Tower Phase-1',
-    tag: 'Exterior',
-    price: '₹78 Lakhs Onwards',
-    area: '10-Storey Tower',
-    amenities: 'Double-Height Lobby, Glass Facade, Street-Level Retail, Covered Parking',
-    description: 'Architectural front elevation showcasing the 10-storey modern glass-and-stone facade, ground-floor commercial lobby, and private cantilevered balconies.',
-    imageUrl: '/gallery/front-elevation.jpg',
-    date: '2026-12-09',
+    tag: 'Rooftop Views',
+    price: 'Included Resident Amenity',
+    area: '4,200 Sq.Ft. Sky Deck',
+    amenities: 'Outdoor Lounge Seating, Landscaped Terrace Deck, Panoramic City Views',
+    description: 'Upper-level rooftop terrace views paired with the 10-storey facade elevation and active tower crane progress.',
+    imageUrl: '/gallery/rooftop-lounge.jpg',
+    imageUrls: ['/gallery/rooftop-lounge.jpg', '/gallery/front-elevation.jpg', '/equipment/crane-1.jpg'],
+    date: '2026-12-26',
   },
   {
     id: 4,
-    title: 'Rooftop Lounge & Skyline Terrace',
-    project: 'Skyline Tower Phase-1',
-    tag: 'Amenities',
+    title: 'Metro Bridge East — Viaduct Piers & Earthwork Infrastructure',
+    project: 'Metro Bridge East',
+    tag: 'Infrastructure',
+    price: '₹80.0L Civic Package',
+    area: '2.4 km Elevated Corridor',
+    amenities: 'Deep Pile Foundations, Box Girder Spans, Heavy Crawler Fleet',
+    description: 'Foundation excavation, pier sector earthworks, and tower crane hoisting operations at Metro Bridge East in Gandhinagar.',
+    imageUrl: '/equipment/excavator-1.jpg',
+    imageUrls: ['/equipment/excavator-1.jpg', '/equipment/excavator-2.jpg', '/equipment/crane-2.jpg'],
+    date: '2026-12-23',
+  },
+  {
+    id: 5,
+    title: 'Metro Bridge East — Service Corridor & Haulage Road Views',
+    project: 'Metro Bridge East',
+    tag: 'Road Views',
+    price: 'Civic Corridor Infrastructure',
+    area: '4-Lane Service Road',
+    amenities: 'LED Street Lighting, Drainage Culverts, Heavy Tipper Access Lane',
+    description: 'Asphalt approach roadway and material transport corridor supporting Pier Sector 4 bridge works.',
+    imageUrl: '/gallery/highway-road.jpg',
+    imageUrls: ['/gallery/highway-road.jpg', '/equipment/dump-truck-1.jpg'],
+    date: '2026-12-25',
+  },
+  {
+    id: 6,
+    title: 'Tech Park Complex — Commercial Tower & Rebar Infrastructure',
+    project: 'Tech Park Complex',
+    tag: 'Infrastructure',
+    price: '₹62.0L Structural Phase',
+    area: '1,20,000 Sq.Ft. Campus',
+    amenities: 'Batching Yard B, Rebar Fabrication Bay, Double-Height Atrium Lobby',
+    description: 'Batching yard concrete transit mixers, steel bending bay, and structural facade views for Tech Park Complex in Surat.',
+    imageUrl: '/equipment/mixer-1.jpg',
+    imageUrls: ['/equipment/mixer-1.jpg', '/equipment/mixer-2.jpg', '/equipment/rebar-bender-1.jpg'],
+    date: '2026-12-21',
+  },
+  {
+    id: 7,
+    title: 'Tech Park Complex — Glass Facade & Office Interior Suites',
+    project: 'Tech Park Complex',
+    tag: 'Interior Views',
+    price: 'Commercial Leasing Suites',
+    area: '8,500 Sq.Ft. Floor Plates',
+    amenities: 'Curtain Glass Elevation, Executive Suites, Covered Visitor Parking',
+    description: 'Finished interior fit-out concepts and main building elevation perspectives for corporate tenants.',
+    imageUrl: '/gallery/front-elevation.jpg',
+    imageUrls: ['/gallery/front-elevation.jpg', '/gallery/interior-living.jpg'],
+    date: '2026-12-20',
+  },
+  {
+    id: 8,
+    title: 'Riverside Residency — Completed Floor Plans & Unit Interiors',
+    project: 'Riverside Residency',
+    tag: 'Floor Plans',
+    price: 'Handover Ready Units',
+    area: '1,250 – 1,850 Sq.Ft.',
+    amenities: 'Clubhouse, Riverfront Promenade, 24/7 Gated Security',
+    description: 'Approved residential floor plans alongside completed model flat interior photography in Vadodara.',
+    imageUrl: '/gallery/floor-plan.jpg',
+    imageUrls: ['/gallery/floor-plan.jpg', '/gallery/interior-living.jpg', '/gallery/rooftop-lounge.jpg'],
+    date: '2026-12-18',
+  },
+  {
+    id: 9,
+    title: 'Riverside Residency — Rooftop Terrace & Lifestyle Views',
+    project: 'Riverside Residency',
+    tag: 'Rooftop Views',
     price: 'Included Amenity',
-    area: '4,200 Sq.Ft. Deck',
-    amenities: 'Outdoor Lounge Seating, Terrace Dining, Landscaped Planters, City View',
-    description: 'Upper-level rooftop lounge and landscaped terrace deck with outdoor seating, dining space, and panoramic city skyline views for residents.',
+    area: '3,600 Sq.Ft. Terrace Club',
+    amenities: 'Landscaped Terrace Seating, Pergola Walkways, Pergola Lounge',
+    description: 'Completed rooftop lounge deck and project brochure highlights for Riverside Residency.',
     imageUrl: '/gallery/rooftop-lounge.jpg',
-    date: '2026-12-09',
+    imageUrls: ['/gallery/rooftop-lounge.jpg', '/gallery/residences-brochure.webp'],
+    date: '2026-12-19',
+  },
+  {
+    id: 10,
+    title: 'Highway Extension NH-48 — Main Alignment & Road Views',
+    project: 'Highway Extension NH-48',
+    tag: 'Road Views',
+    price: '₹120.0L Highway Package',
+    area: '18.5 km Four-Lane Stretch',
+    amenities: 'Divided Median Barriers, Asphalt Wearing Course, High-Mast Lighting',
+    description: 'Multi-angle highway corridor road views, bulldozer subgrade grading, and loaded dump truck haulage along NH-48 in Rajkot.',
+    imageUrl: '/gallery/highway-road.jpg',
+    imageUrls: ['/gallery/highway-road.jpg', '/equipment/bulldozer-1.jpg', '/equipment/dump-truck-1.jpg'],
+    date: '2026-12-27',
+  },
+  {
+    id: 11,
+    title: 'Highway Extension NH-48 — Culvert & Concrete Batch Infrastructure',
+    project: 'Highway Extension NH-48',
+    tag: 'Infrastructure',
+    price: 'Bridge & Culvert Works',
+    area: 'Chainage Km 12–18',
+    amenities: 'Stormwater Box Culverts, Excavator Fleet, Ready-Mix Supply',
+    description: 'Active drainage culvert trenching and concrete delivery fleet supporting Highway Extension NH-48.',
+    imageUrl: '/equipment/excavator-2.jpg',
+    imageUrls: ['/equipment/excavator-2.jpg', '/equipment/mixer-1.jpg'],
+    date: '2026-12-26',
   },
 ];
 
@@ -204,6 +327,69 @@ const mapProjectFromDb = (row) => {
     client: row.client_name || '-',
   };
 };
+
+const mapProjectTaskFromDb = (row) => ({
+  id: row.task_id,
+  projectId: row.project_id,
+  name: row.task_name,
+  phase: row.phase || 'Execution',
+  assignee: row.assignee || 'Unassigned',
+  startDate: row.start_date || '',
+  endDate: row.end_date || '',
+  progress: Number(row.progress_percent) || 0,
+  status: row.task_status || 'Pending',
+  priority: row.priority || 'Medium',
+  dependency: row.dependency_task || '',
+  notes: row.notes || '',
+  updatedAt: row.updated_at || '',
+});
+
+const normalizeIssueItem = (i) => ({
+  ...i,
+  description: i.description || '',
+  category: i.category || 'Structural',
+  severity: i.severity || 'Medium',
+  status: i.status || 'Open',
+  project: i.project || 'General',
+  location: i.location || '',
+  reporter: i.reporter || 'Staff',
+  reporterRole: i.reporterRole || 'civil',
+  assignedDept: i.assignedDept || (i.category === 'Safety' ? 'safety' : i.category === 'Equipment' || i.category === 'Material' ? 'material' : 'civil'),
+  assignedTo: i.assignedTo || 'Unassigned',
+  dueDate: i.dueDate || '',
+  resolutionNote: i.resolutionNote || '',
+  date: i.date || new Date().toISOString().split('T')[0],
+  auditLogs: Array.isArray(i.auditLogs) && i.auditLogs.length > 0
+    ? i.auditLogs
+    : [{
+        id: `init-${i.id}`,
+        action: 'Reported',
+        summary: `Issue logged as ${i.severity || 'Medium'} severity`,
+        performedBy: i.reporter || 'System',
+        role: i.reporterRole || 'civil',
+        timestamp: i.date ? `${i.date}T09:00:00.000Z` : new Date().toISOString(),
+      }],
+});
+
+const mapIssueFromDb = (row) => normalizeIssueItem({
+  id: row.issue_id,
+  title: row.title,
+  description: row.description || '',
+  category: row.category || 'Structural',
+  severity: row.severity || 'Medium',
+  status: row.issue_status || 'Open',
+  project: row.project_name || 'General',
+  location: row.site_location || '',
+  reporter: row.reporter_name || 'Staff',
+  reporterRole: row.reporter_role || 'pm',
+  assignedDept: row.assigned_department || 'civil',
+  assignedTo: row.assigned_to || 'Unassigned',
+  dueDate: row.due_date || '',
+  resolutionNote: row.resolution_note || '',
+  auditLogs: Array.isArray(row.audit_logs) ? row.audit_logs : [],
+  date: row.reported_date || new Date().toISOString().split('T')[0],
+  updatedAt: row.updated_at || '',
+});
 
 const mapInventoryFromDb = (row) => ({
   id: row.inventory_id,
@@ -294,6 +480,11 @@ const mapChecklistFromDb = (row) => ({
   critical: Boolean(row.critical),
   checked: row.compliance_status === 'Complied',
   complianceStatus: row.compliance_status,
+  auditDate: row.audit_date || (row.updated_at ? String(row.updated_at).slice(0, 10) : new Date().toISOString().split('T')[0]),
+  createdByName: row.created_by_name || 'System',
+  createdByRole: row.created_by_role || 'safety',
+  createdByEmail: row.created_by_email || '',
+  updatedAt: row.updated_at || '',
 });
 
 const mapWorkerFromDb = (row) => ({
@@ -355,21 +546,30 @@ const mapSlotFromDb = (row) => ({
   timeFrom: row.time_from,
   timeTo: row.time_to,
   capacity: Number(row.capacity) || 1,
-  type: row.slot_type,
+  type: row.slot_type || 'Site Visit',
+  project: row.project_name || 'General',
+  requestedBy: row.requested_by || '',
+  requestedEmail: row.requested_email || '',
+  notes: row.notes || '',
+  status: row.slot_status || 'Approved',
 });
 
-const mapGalleryFromDb = (row) => ({
-  id: row.media_id,
-  title: row.title || 'Project Photo',
-  project: row.project_name || 'Skyline Tower Phase-1',
-  tag: row.media_tag || 'Exterior',
-  price: row.price_label || '',
-  area: row.area_label || '',
-  amenities: row.amenities_text || '',
-  description: row.description || '',
-  imageUrl: row.image_url || '/gallery/front-elevation.jpg',
-  date: row.uploaded_date ? String(row.uploaded_date).slice(0, 10) : '2026-12-09',
-});
+const mapGalleryFromDb = (row) => {
+  const { imageUrls, imageUrl } = normalizeEquipmentImages(row.image_urls, row.image_url || '/gallery/front-elevation.jpg');
+  return {
+    id: row.media_id,
+    title: row.title || 'Project Photo',
+    project: row.project_name || 'Skyline Tower Phase-1',
+    tag: row.media_tag || 'Infrastructure',
+    price: row.price_label || '',
+    area: row.area_label || '',
+    amenities: row.amenities_text || '',
+    description: row.description || '',
+    imageUrl: imageUrl || '/gallery/front-elevation.jpg',
+    imageUrls: imageUrls.length > 0 ? imageUrls : ['/gallery/front-elevation.jpg'],
+    date: row.uploaded_date ? String(row.uploaded_date).slice(0, 10) : '2026-12-09',
+  };
+};
 
 const mapEnquiryFromDb = (row) => ({
   id: row.enquiry_id,
@@ -382,17 +582,26 @@ const mapEnquiryFromDb = (row) => ({
   msg: row.message,
   date: row.enquiry_date,
   status: row.enquiry_status || 'New',
+  seen: Boolean(row.is_seen || ['Seen', 'Contacted', 'Resent', 'Closed'].includes(row.enquiry_status)),
+  seenAt: row.seen_at || null,
+  resentCount: Number(row.resent_count) || 0,
+  lastResentAt: row.last_resent_at || null,
+  updatedAt: row.updated_at || null,
 });
 
 const mapAppointmentFromDb = (row) => ({
   id: row.appointment_id,
   name: row.client_name || 'Client',
+  email: row.client_email || '',
+  slotId: row.slot_id || null,
   project: row.project_name || '-',
   date: row.appointment_date,
   time: row.slot_time || '10:00 AM',
   type: row.appointment_type || 'Site Visit',
   notes: row.notes || '',
+  decisionNote: row.decision_note || '',
   status: row.appointment_status || 'Pending',
+  updatedAt: row.updated_at || null,
 });
 
 const mapSalaryFromDb = (row) => applyCustomRoleMetadata({
@@ -471,22 +680,41 @@ export function AppProvider({ children }) {
     })
   );
   const [attendance, setAttendance] = useState(ATTENDANCE);
-  const [checklist, setChecklist] = useState(SAFETY_CHECKLIST.map(i => ({ ...i, checked: false })));
+  const [checklist, setChecklist] = useState(() => {
+    const seedDates = ['2026-12-27', '2026-12-26', '2026-12-23', '2026-12-18', '2026-12-15', '2026-12-11', '2026-12-09', '2026-12-04', '2026-12-02', '2026-11-25', '2026-11-18', '2026-11-10'];
+    return SAFETY_CHECKLIST.map((i, idx) => ({
+      ...i,
+      description: i.description || 'Mandatory site compliance verification guideline',
+      checked: idx < 9,
+      complianceStatus: idx < 9 ? 'Complied' : 'Under Review',
+      auditDate: seedDates[idx % seedDates.length],
+      createdByName: idx % 3 === 0 ? 'Heet Gohil' : 'Yash Sharma',
+      createdByRole: idx % 3 === 0 ? 'admin' : 'safety',
+      createdByEmail: idx % 3 === 0 ? 'heetgohil12345@gmail.com' : 'yash@safety.infratrack.in',
+    }));
+  });
+  const [safetyAuditLogs, setSafetyAuditLogs] = useState(() => loadJson(SAFETY_AUDIT_LOGS_STORAGE_KEY, INITIAL_SAFETY_AUDIT_LOGS));
   const [enquiries, setEnquiries] = useState(() => loadJson(ENQUIRIES_STORAGE_KEY, ENQUIRIES));
   const [appointments, setAppointments] = useState(() => loadJson(APPOINTMENTS_STORAGE_KEY, APPOINTMENTS));
-  const [issues, setIssues] = useState(ISSUES);
+  const [issues, setIssues] = useState(() => loadJson(ISSUES_STORAGE_KEY, ISSUES).map(normalizeIssueItem));
+  const [issueNotifications, setIssueNotifications] = useState(() => loadJson(ISSUE_NOTIFS_STORAGE_KEY, []));
   const [workers, setWorkers] = useState(WORKERS);
   const [salaries, setSalaries] = useState(() => loadJson(SALARIES_STORAGE_KEY, SALARIES));
   const [salaryHistory, setSalaryHistory] = useState(() => loadJson(SALARY_AUDIT_LOG_KEY, []));
   const [users, setUsers] = useState(USERS);
   const [customRoles, setCustomRoles] = useState(() => loadCustomRoleTypes());
   const [userHistory, setUserHistory] = useState(() => loadJson(USER_AUDIT_LOG_KEY, []));
-  const [galleries, setGalleries] = useState(() => loadJson(GALLERY_STORAGE_KEY, INITIAL_GALLERY));
+  const [galleries, setGalleries] = useState(() =>
+    loadJson(GALLERY_STORAGE_KEY, INITIAL_GALLERY).map(g => {
+      const { imageUrls, imageUrl } = normalizeEquipmentImages(g.imageUrls, g.imageUrl);
+      return { ...g, imageUrl: imageUrl || g.imageUrl || '/gallery/front-elevation.jpg', imageUrls: imageUrls.length > 0 ? imageUrls : [g.imageUrl || '/gallery/front-elevation.jpg'] };
+    })
+  );
   const [payments, setPayments] = useState(() => loadJson(PAYMENTS_STORAGE_KEY, INITIAL_PAYMENTS));
   const [productApprovals, setProductApprovals] = useState(INITIAL_APPROVALS);
   const [amenities, setAmenities] = useState(INITIAL_AMENITIES);
   const [infrastructure, setInfrastructure] = useState(INITIAL_INFRASTRUCTURE);
-  const [slots, setSlots] = useState(INITIAL_SLOTS);
+  const [slots, setSlots] = useState(() => loadJson(SLOTS_STORAGE_KEY, INITIAL_SLOTS));
   const [reportLogs, setReportLogs] = useState([]);
   const [workCompletion, setWorkCompletion] = useState([]);
   const [communication, setCommunication] = useState([]);
@@ -495,6 +723,7 @@ export function AppProvider({ children }) {
   const activeBranchNames = useMemo(() => getActiveBranchNames(branches), [branches]);
   const [vendors, setVendors] = useState(INITIAL_VENDORS);
   const [systemAlerts, setSystemAlerts] = useState(INITIAL_SYSTEM_ALERTS);
+  const [projectTasks, setProjectTasks] = useState(() => loadJson(PROJECT_TASKS_STORAGE_KEY, []));
   const [gantt] = useState(GANTT_DATA);
   const [loadingData, setLoadingData] = useState(false);
 
@@ -505,14 +734,15 @@ export function AppProvider({ children }) {
     setLoadingData(true);
     try {
       const [
-        admRes, cliRes, pmRes, mmRes, smRes, ceRes,
+        admRes, cliRes, cliProfRes, pmRes, mmRes, smRes, ceRes,
         wrkRes, cmpRes, projRes, galRes, wcRes,
         attRes, invRes, eqRes, chkRes, aptRes,
         commRes, payRes, salRes, appRes, ameRes, infRes, slotRes, enqRes, repRes,
-        brRes, venRes, alrRes, ptRes, etRes,
+        brRes, venRes, alrRes, ptRes, etRes, taskRes, issRes,
       ] = await Promise.all([
         supabase.from('admin').select('admin_id, name, email, contact_no'),
         supabase.from('client').select('client_id, name, email, contact_no, address'),
+        supabase.from('profiles').select('id, name, email, contact_no, role, is_active').eq('role', 'client'),
         supabase.from('project_manager').select('pm_id, name, email, contact_no, qualification'),
         supabase.from('material_manager').select('mm_id, name, email, contact_no'),
         supabase.from('safety_manager').select('sm_id, name, email, contact_no'),
@@ -541,6 +771,8 @@ export function AppProvider({ children }) {
         supabase.from('system_alerts').select('*').order('alert_id'),
         supabase.from('project_types').select('*').order('type_id'),
         supabase.from('equipment_types').select('*').order('type_id'),
+        supabase.from('project_tasks').select('*').order('start_date'),
+        supabase.from('manage_issues').select('*').order('issue_id', { ascending: false }),
       ]);
 
       const userHistoryMap = loadJson(USER_HISTORY_KEY, {});
@@ -554,13 +786,29 @@ export function AppProvider({ children }) {
         return { ...u, createdAt: (key && userHistoryMap[key]) || nowIso };
       };
 
+      const clientRows = cliRes.data || [];
+      const seenClientEmails = new Set(clientRows.map(c => String(c.email || '').toLowerCase()).filter(Boolean));
+      const extraProfileClients = (cliProfRes.data || [])
+        .filter(p => p.is_active !== false && p.email && !seenClientEmails.has(String(p.email).toLowerCase()))
+        .map(p => withCreated({
+          id: `profile-client-${p.id}`,
+          dbId: p.id,
+          name: p.name || p.email.split('@')[0],
+          email: p.email,
+          role: 'client',
+          avatar: (p.name?.[0] || p.email?.[0] || 'C').toUpperCase(),
+          phone: p.contact_no || '',
+          department: 'Client',
+        }));
+
       const allUsers = [
         ...(admRes.data || []).map(u => withCreated({ id: `admin-${u.admin_id}`, dbId: u.admin_id, name: u.name, email: u.email, role: 'admin', avatar: u.name?.[0] || 'A', phone: u.contact_no, department: 'Administration' })),
         ...(pmRes.data || []).map(u => withCreated({ id: `pm-${u.pm_id}`, dbId: u.pm_id, name: u.name, email: u.email, role: 'pm', avatar: u.name?.[0] || 'P', phone: u.contact_no, department: 'Project Management' })),
         ...(ceRes.data || []).map(u => withCreated({ id: `ce-${u.ce_id}`, dbId: u.ce_id, name: u.name, email: u.email, role: 'civil', avatar: u.name?.[0] || 'C', phone: u.contact_no, department: 'Civil Engineering' })),
         ...(mmRes.data || []).map(u => withCreated({ id: `mm-${u.mm_id}`, dbId: u.mm_id, name: u.name, email: u.email, role: 'material', avatar: u.name?.[0] || 'M', phone: u.contact_no, department: 'Material & Equipment' })),
         ...(smRes.data || []).map(u => withCreated({ id: `sm-${u.sm_id}`, dbId: u.sm_id, name: u.name, email: u.email, role: 'safety', avatar: u.name?.[0] || 'S', phone: u.contact_no, department: 'Safety Management' })),
-        ...(cliRes.data || []).map(u => withCreated({ id: `client-${u.client_id}`, dbId: u.client_id, name: u.name, email: u.email, role: 'client', avatar: u.name?.[0] || 'L', phone: u.contact_no, department: 'Client' })),
+        ...clientRows.map(u => withCreated({ id: `client-${u.client_id}`, dbId: u.client_id, name: u.name, email: u.email, role: 'client', avatar: u.name?.[0] || 'L', phone: u.contact_no, department: 'Client' })),
+        ...extraProfileClients,
       ].map(applyCustomRoleMetadata);
       if (allUsers.length > 0) {
         setUsers(allUsers);
@@ -605,6 +853,14 @@ export function AppProvider({ children }) {
         saveJson(EQUIPMENT_TYPES_STORAGE_KEY, list);
       });
       applySync('projects', projRes, mapProjectFromDb, setProjects);
+      applySync('projectTasks', taskRes, mapProjectTaskFromDb, (list) => {
+        setProjectTasks(list);
+        saveJson(PROJECT_TASKS_STORAGE_KEY, list);
+      });
+      applySync('issues', issRes, mapIssueFromDb, (list) => {
+        setIssues(list);
+        saveJson(ISSUES_STORAGE_KEY, list);
+      });
       applySync('inventory', invRes, mapInventoryFromDb, setInventory);
       applySync('equipment', eqRes, mapEquipmentFromDb, setEquipment);
       applySync('checklist', chkRes, mapChecklistFromDb, setChecklist);
@@ -619,7 +875,10 @@ export function AppProvider({ children }) {
       applySync('approvals', appRes, mapApprovalFromDb, setProductApprovals);
       applySync('amenities', ameRes, mapAmenityFromDb, setAmenities);
       applySync('infrastructure', infRes, mapInfraFromDb, setInfrastructure);
-      applySync('slots', slotRes, mapSlotFromDb, setSlots);
+      applySync('slots', slotRes, mapSlotFromDb, (list) => {
+        setSlots(list);
+        saveJson(SLOTS_STORAGE_KEY, list);
+      });
       if (!repRes.error && repRes.data) setReportLogs(repRes.data);
       if (!wcRes.error && wcRes.data?.length) setWorkCompletion(wcRes.data);
       if (!commRes.error && commRes.data?.length) setCommunication(commRes.data);
@@ -675,6 +934,8 @@ export function AppProvider({ children }) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'project_types' }, () => refreshAll())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'equipment_types' }, () => refreshAll())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'project_management' }, () => refreshAll())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'project_tasks' }, () => refreshAll())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'manage_issues' }, () => refreshAll())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'manage_inventory' }, () => refreshAll())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'equipment_status' }, () => refreshAll())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'payment_details' }, () => refreshAll())
@@ -686,6 +947,7 @@ export function AppProvider({ children }) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'manage_galleries' }, () => refreshAll())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'manage_enquiries' }, () => refreshAll())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'manage_appointments' }, () => refreshAll())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'manage_slots' }, () => refreshAll())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => refreshAll())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'staff_management' }, () => refreshAll())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'admin' }, () => refreshAll())
@@ -733,7 +995,18 @@ export function AppProvider({ children }) {
 
   const runMonthlyAutoSalary = useCallback((staffList = users, forceRun = false) => {
     const now = new Date();
-    if (!forceRun && now.getDate() < 7) return 0;
+    let payrollEnabled = true;
+    let payrollDay = 7;
+    try {
+      const savedSettings = JSON.parse(localStorage.getItem('infratrack_system_settings_v1') || 'null');
+      if (savedSettings?.workflows) {
+        if (savedSettings.workflows.autoPayrollEnabled === false) payrollEnabled = false;
+        const d = Number(savedSettings.workflows.autoPayrollDay);
+        if (Number.isFinite(d) && d >= 1 && d <= 28) payrollDay = d;
+      }
+    } catch { /* fallback to defaults */ }
+
+    if (!forceRun && (!payrollEnabled || now.getDate() < payrollDay)) return 0;
 
     const currentMonth = now.toLocaleString('en-IN', { month: 'long', year: 'numeric' });
     const profiles = loadJson(SALARY_PROFILES_KEY, {});
@@ -1509,8 +1782,8 @@ export function AppProvider({ children }) {
       await Promise.allSettled([
         supabase.from('project_management').update({ site_location: newName }).eq('site_location', oldName),
         supabase.from('manage_inventory').update({ site_location: newName }).eq('site_location', oldName),
-        supabase.from('payment_details').update({ site_location: newName }).eq('site_location', oldName),
-        supabase.from('vendors').update({ site_location: newName }).eq('site_location', oldName),
+        supabase.from('payment_details').update({ project_location: newName }).eq('project_location', oldName),
+        supabase.from('company_vendors').update({ site_location: newName }).eq('site_location', oldName),
         supabase.from('manage_amenities').update({ site_location: newName }).eq('site_location', oldName),
         supabase.from('manage_infrastructure').update({ site_location: newName }).eq('site_location', oldName),
         supabase.from('equipment_status').update({ physical_location: newName }).eq('physical_location', oldName),
@@ -1976,9 +2249,143 @@ export function AppProvider({ children }) {
 
   const deleteProject = async (id) => {
     setProjects(prev => prev.filter(p => p.id !== id));
+    setProjectTasks(prev => {
+      const next = prev.filter(t => String(t.projectId) !== String(id));
+      saveJson(PROJECT_TASKS_STORAGE_KEY, next);
+      return next;
+    });
     if (!supabase) return;
     const { error } = await supabase.from('project_management').delete().eq('project_id', id);
     if (error && !isMissingRelationError(error)) showToast?.(error.message, 'error');
+  };
+
+  // Unified Project Planning & Monitoring Tasks (strict sync with project_management.progress_percent)
+  const syncParentProjectProgress = async (projectId, nextTasksList) => {
+    const related = nextTasksList.filter(t => String(t.projectId) === String(projectId));
+    if (related.length === 0) return;
+    const avgProgress = Math.round(
+      related.reduce((sum, t) => sum + Math.min(100, Math.max(0, Number(t.progress) || 0)), 0) / related.length
+    );
+    await updateProject(Number(projectId) || projectId, { progress: avgProgress });
+  };
+
+  const addProjectTask = async (task) => {
+    const clean = sanitizeObject(task);
+    const projectId = Number(task.projectId) || task.projectId;
+    if (!projectId || !clean.name?.trim()) {
+      showToast?.('Project and task name are required.', 'error');
+      return { ok: false };
+    }
+    const startDate = clean.startDate || new Date().toISOString().split('T')[0];
+    const endDate = clean.endDate && clean.endDate >= startDate ? clean.endDate : startDate;
+    const progress = Math.min(100, Math.max(0, Number(clean.progress) || 0));
+    const status = clean.status || (progress === 100 ? 'Completed' : progress > 0 ? 'Active' : 'Pending');
+
+    const localTask = {
+      id: Date.now(),
+      projectId,
+      name: clean.name.trim(),
+      phase: clean.phase || 'Execution',
+      assignee: clean.assignee || 'Unassigned',
+      startDate,
+      endDate,
+      progress,
+      status,
+      priority: clean.priority || 'Medium',
+      dependency: clean.dependency || '',
+      notes: clean.notes || '',
+      updatedAt: new Date().toISOString(),
+    };
+
+    const nextTasks = [...projectTasks, localTask];
+    setProjectTasks(nextTasks);
+    saveJson(PROJECT_TASKS_STORAGE_KEY, nextTasks);
+
+    if (supabase) {
+      const { data, error } = await supabase.from('project_tasks').insert({
+        project_id: projectId,
+        task_name: localTask.name,
+        phase: localTask.phase,
+        assignee: localTask.assignee,
+        start_date: localTask.startDate,
+        end_date: localTask.endDate,
+        progress_percent: localTask.progress,
+        task_status: localTask.status,
+        priority: localTask.priority,
+        dependency_task: localTask.dependency,
+        notes: localTask.notes,
+        updated_at: localTask.updatedAt,
+      }).select().single();
+      if (!error && data) {
+        const mapped = mapProjectTaskFromDb(data);
+        setProjectTasks(prev => {
+          const synced = prev.map(t => t.id === localTask.id ? mapped : t);
+          saveJson(PROJECT_TASKS_STORAGE_KEY, synced);
+          return synced;
+        });
+      }
+    }
+
+    await syncParentProjectProgress(projectId, nextTasks);
+    return { ok: true, data: localTask };
+  };
+
+  const updateProjectTask = async (id, patch) => {
+    const clean = sanitizeObject(patch);
+    const current = projectTasks.find(t => t.id === id);
+    if (!current) return { ok: false };
+
+    const nextProgress = clean.progress !== undefined
+      ? Math.min(100, Math.max(0, Number(clean.progress) || 0))
+      : current.progress;
+    const nextStatus = clean.status !== undefined
+      ? clean.status
+      : (nextProgress === 100 ? 'Completed' : nextProgress > 0 && current.status === 'Pending' ? 'Active' : current.status);
+    const finalProgress = clean.status === 'Completed' && clean.progress === undefined ? 100 : nextProgress;
+
+    const merged = {
+      ...current,
+      ...clean,
+      progress: finalProgress,
+      status: nextStatus,
+      updatedAt: new Date().toISOString(),
+    };
+
+    const nextTasks = projectTasks.map(t => t.id === id ? merged : t);
+    setProjectTasks(nextTasks);
+    saveJson(PROJECT_TASKS_STORAGE_KEY, nextTasks);
+
+    if (supabase) {
+      const dbPatch = { updated_at: merged.updatedAt };
+      if (clean.name !== undefined) dbPatch.task_name = merged.name;
+      if (clean.phase !== undefined) dbPatch.phase = merged.phase;
+      if (clean.assignee !== undefined) dbPatch.assignee = merged.assignee;
+      if (clean.startDate !== undefined) dbPatch.start_date = merged.startDate;
+      if (clean.endDate !== undefined) dbPatch.end_date = merged.endDate;
+      dbPatch.progress_percent = merged.progress;
+      dbPatch.task_status = merged.status;
+      if (clean.priority !== undefined) dbPatch.priority = merged.priority;
+      if (clean.dependency !== undefined) dbPatch.dependency_task = merged.dependency;
+      if (clean.notes !== undefined) dbPatch.notes = merged.notes;
+      await supabase.from('project_tasks').update(dbPatch).eq('task_id', id);
+    }
+
+    await syncParentProjectProgress(merged.projectId, nextTasks);
+    return { ok: true, data: merged };
+  };
+
+  const deleteProjectTask = async (id) => {
+    const target = projectTasks.find(t => t.id === id);
+    const nextTasks = projectTasks.filter(t => t.id !== id);
+    setProjectTasks(nextTasks);
+    saveJson(PROJECT_TASKS_STORAGE_KEY, nextTasks);
+    if (supabase) {
+      await supabase.from('project_tasks').delete().eq('task_id', id);
+    }
+    if (target) {
+      await syncParentProjectProgress(target.projectId, nextTasks);
+    }
+    return { ok: true };
   };
 
   // Manage Inventory CRUD (Bidirectional)
@@ -2498,6 +2905,29 @@ export function AppProvider({ children }) {
     if (data) setAmenities(prev => [...prev, mapAmenityFromDb(data)]);
   };
 
+  const updateAmenity = async (id, patch) => {
+    const clean = sanitizeObject(patch);
+    const normalized = {
+      ...clean,
+      ...(clean.capacity !== undefined ? { capacity: Math.max(0, Number(clean.capacity) || 0) } : {}),
+    };
+    setAmenities(prev => prev.map(a => a.id === id ? { ...a, ...normalized } : a));
+    if (!supabase) return { ok: true };
+    const dbPatch = {};
+    if (normalized.name !== undefined) dbPatch.amenity_name = normalized.name;
+    if (normalized.location !== undefined) dbPatch.site_location = normalized.location;
+    if (normalized.type !== undefined) dbPatch.amenity_type = normalized.type;
+    if (normalized.capacity !== undefined) dbPatch.capacity = normalized.capacity;
+    if (normalized.status !== undefined) dbPatch.amenity_status = normalized.status;
+    const { data, error } = await supabase.from('manage_amenities').update(dbPatch).eq('amenity_id', id).select().single();
+    if (error && !isMissingRelationError(error)) {
+      showToast?.(error.message, 'error');
+      return { ok: false };
+    }
+    if (data) setAmenities(prev => prev.map(a => a.id === id ? mapAmenityFromDb(data) : a));
+    return { ok: true };
+  };
+
   const deleteAmenity = async (id) => {
     setAmenities(prev => prev.filter(a => a.id !== id));
     if (!supabase) return;
@@ -2508,7 +2938,7 @@ export function AppProvider({ children }) {
   const addInfrastructure = async (item) => {
     const clean = sanitizeObject(item);
     const localRec = { id: Date.now(), ...clean, status: clean.status || 'Active', contractor: clean.contractor || '-' };
-    if (!supabase) { setInfrastructure(prev => [...prev, localRec]); return; }
+    if (!supabase) { setInfrastructure(prev => [...prev, localRec]); return { ok: true }; }
     const { data, error } = await supabase.from('manage_infrastructure').insert({
       infra_name: clean.name,
       site_location: clean.site,
@@ -2517,10 +2947,30 @@ export function AppProvider({ children }) {
       infra_status: localRec.status,
     }).select().single();
     if (error) {
-      if (isMissingRelationError(error)) { setInfrastructure(prev => [...prev, localRec]); return; }
-      showToast?.(error.message, 'error'); return;
+      if (isMissingRelationError(error)) { setInfrastructure(prev => [...prev, localRec]); return { ok: true }; }
+      showToast?.(error.message, 'error'); return { ok: false };
     }
     if (data) setInfrastructure(prev => [...prev, mapInfraFromDb(data)]);
+    return { ok: true };
+  };
+
+  const updateInfrastructure = async (id, patch) => {
+    const clean = sanitizeObject(patch);
+    setInfrastructure(prev => prev.map(inf => inf.id === id ? { ...inf, ...clean } : inf));
+    if (!supabase) return { ok: true };
+    const dbPatch = {};
+    if (clean.name !== undefined) dbPatch.infra_name = clean.name;
+    if (clean.site !== undefined) dbPatch.site_location = clean.site;
+    if (clean.type !== undefined) dbPatch.infra_type = clean.type;
+    if (clean.contractor !== undefined) dbPatch.contractor = clean.contractor;
+    if (clean.status !== undefined) dbPatch.infra_status = clean.status;
+    const { data, error } = await supabase.from('manage_infrastructure').update(dbPatch).eq('infra_id', id).select().single();
+    if (error && !isMissingRelationError(error)) {
+      showToast?.(error.message, 'error');
+      return { ok: false };
+    }
+    if (data) setInfrastructure(prev => prev.map(inf => inf.id === id ? mapInfraFromDb(data) : inf));
+    return { ok: true };
   };
 
   const deleteInfrastructure = async (id) => {
@@ -2529,38 +2979,108 @@ export function AppProvider({ children }) {
     await supabase.from('manage_infrastructure').delete().eq('infra_id', id);
   };
 
-  // Slots CRUD
+  // Slots CRUD (supports pending client requests + admin approval/edit/delete)
   const addSlot = async (item) => {
     const clean = sanitizeObject(item);
-    const localRec = { id: Date.now(), ...clean, capacity: Number(clean.capacity) || 1, type: clean.type || 'Site Visit' };
-    if (!supabase) { setSlots(prev => [...prev, localRec]); return; }
-    const { data, error } = await supabase.from('manage_slots').insert({
-      slot_date: clean.date,
-      time_from: clean.timeFrom,
-      time_to: clean.timeTo,
+    const localRec = {
+      id: Date.now(),
+      date: clean.date || new Date().toISOString().split('T')[0],
+      timeFrom: clean.timeFrom || '09:00',
+      timeTo: clean.timeTo || '10:00',
+      capacity: Math.max(1, Number(clean.capacity) || 1),
+      type: clean.type || 'Site Visit',
+      project: clean.project || 'General',
+      requestedBy: clean.requestedBy || '',
+      requestedEmail: clean.requestedEmail || '',
+      notes: clean.notes || '',
+      status: clean.status || (user?.role === 'client' ? 'Pending' : 'Approved'),
+    };
+    setSlots(prev => {
+      const next = [...prev, localRec];
+      saveJson(SLOTS_STORAGE_KEY, next);
+      return next;
+    });
+    if (!supabase) return { ok: true, data: localRec };
+    const corePayload = {
+      slot_date: localRec.date,
+      time_from: localRec.timeFrom,
+      time_to: localRec.timeTo,
       capacity: localRec.capacity,
       slot_type: localRec.type,
+    };
+    let { data, error } = await supabase.from('manage_slots').insert({
+      ...corePayload,
+      project_name: localRec.project,
+      requested_by: localRec.requestedBy,
+      requested_email: localRec.requestedEmail,
+      notes: localRec.notes,
+      slot_status: localRec.status,
     }).select().single();
-    if (error) {
-      if (isMissingRelationError(error)) { setSlots(prev => [...prev, localRec]); return; }
-      showToast?.(error.message, 'error'); return;
+    if (error && !isMissingRelationError(error)) {
+      const fallback = await supabase.from('manage_slots').insert({
+        ...corePayload,
+        slot_type: ['Site Visit', 'Consultation', 'Meeting'].includes(corePayload.slot_type) ? corePayload.slot_type : 'Meeting',
+      }).select().single();
+      data = fallback.data;
+      error = fallback.error;
     }
-    if (data) setSlots(prev => [...prev, mapSlotFromDb(data)]);
+    if (!error && data) {
+      const mapped = mapSlotFromDb(data);
+      setSlots(prev => {
+        const next = prev.map(s => s.id === localRec.id ? mapped : s);
+        saveJson(SLOTS_STORAGE_KEY, next);
+        return next;
+      });
+      return { ok: true, data: mapped };
+    }
+    return { ok: true, data: localRec };
+  };
+
+  const updateSlot = async (id, patch) => {
+    const clean = sanitizeObject(patch);
+    setSlots(prev => {
+      const next = prev.map(s => s.id === id ? { ...s, ...clean, ...(clean.capacity !== undefined ? { capacity: Math.max(1, Number(clean.capacity) || 1) } : {}) } : s);
+      saveJson(SLOTS_STORAGE_KEY, next);
+      return next;
+    });
+    if (!supabase) return { ok: true };
+    const dbPatch = {};
+    if (clean.date !== undefined) dbPatch.slot_date = clean.date;
+    if (clean.timeFrom !== undefined) dbPatch.time_from = clean.timeFrom;
+    if (clean.timeTo !== undefined) dbPatch.time_to = clean.timeTo;
+    if (clean.capacity !== undefined) dbPatch.capacity = Math.max(1, Number(clean.capacity) || 1);
+    if (clean.type !== undefined) dbPatch.slot_type = clean.type;
+    if (clean.project !== undefined) dbPatch.project_name = clean.project || 'General';
+    if (clean.requestedBy !== undefined) dbPatch.requested_by = clean.requestedBy;
+    if (clean.requestedEmail !== undefined) dbPatch.requested_email = clean.requestedEmail;
+    if (clean.notes !== undefined) dbPatch.notes = clean.notes;
+    if (clean.status !== undefined) dbPatch.slot_status = clean.status;
+    dbPatch.updated_at = new Date().toISOString();
+    await supabase.from('manage_slots').update(dbPatch).eq('slot_id', id);
+    return { ok: true };
   };
 
   const deleteSlot = async (id) => {
-    setSlots(prev => prev.filter(s => s.id !== id));
-    if (!supabase) return;
+    setSlots(prev => {
+      const next = prev.filter(s => s.id !== id);
+      saveJson(SLOTS_STORAGE_KEY, next);
+      return next;
+    });
+    if (!supabase) return { ok: true };
     await supabase.from('manage_slots').delete().eq('slot_id', id);
+    return { ok: true };
   };
 
-  // Safety Checklist
+  // Safety Checklist & Temporal Audit Archive (Admin + Safety Manager Governance)
   const toggleCheck = async (id) => {
     const current = checklist.find(c => c.id === id);
     if (!current) return;
-    setChecklist(prev => prev.map(c => c.id === id ? { ...c, checked: !c.checked } : c));
+    const nextChecked = !current.checked;
+    const nextStatus = nextChecked ? 'Complied' : 'Non-Complied';
+    setChecklist(prev => prev.map(c => (
+      c.id === id ? { ...c, checked: nextChecked, complianceStatus: nextStatus } : c
+    )));
     if (!supabase) return;
-    const nextStatus = current.checked ? 'Non-Complied' : 'Complied';
     const { data, error } = await supabase
       .from('safety_checklist')
       .update({ compliance_status: nextStatus })
@@ -2573,49 +3093,188 @@ export function AppProvider({ children }) {
 
   const addChecklistItem = async (rule) => {
     const clean = sanitizeObject(rule);
-    if (!supabase) {
-      setChecklist(prev => [...prev, { ...clean, id: Date.now(), checked: false }]);
-      return;
+    const cleanDesc = String(clean.description || '').trim();
+    if (cleanDesc && !isAlphabeticalName(cleanDesc)) {
+      showToast?.(`Guideline Description: ${ALPHA_NAME_ERROR}`, 'error');
+      return { ok: false };
     }
-    const { data, error } = await supabase.from('safety_checklist').insert({
-      rule_name: clean.item,
+    const creatorName = clean.createdByName || user?.name || 'System';
+    const creatorRole = clean.createdByRole || user?.role || 'safety';
+    const creatorEmail = clean.createdByEmail || user?.email || '';
+    const auditDate = clean.auditDate || new Date().toISOString().split('T')[0];
+
+    const localRec = {
+      id: Date.now(),
+      item: clean.item,
       category: clean.category || 'PPE',
-      description: clean.description || clean.item,
+      description: cleanDesc,
       critical: Boolean(clean.critical),
+      checked: false,
+      complianceStatus: 'Under Review',
+      auditDate,
+      createdByName: creatorName,
+      createdByRole: creatorRole,
+      createdByEmail: creatorEmail,
+      updatedAt: new Date().toISOString(),
+    };
+
+    if (!supabase) {
+      setChecklist(prev => [...prev, localRec]);
+      return { ok: true, data: localRec };
+    }
+
+    const baseInsert = {
+      rule_name: localRec.item,
+      category: localRec.category,
+      description: localRec.description,
+      critical: localRec.critical,
       compliance_status: 'Under Review',
-    }).select().single();
+      audit_date: auditDate,
+      created_by_name: creatorName,
+      created_by_role: creatorRole,
+      created_by_email: creatorEmail,
+      updated_at: localRec.updatedAt,
+    };
+
+    let { data, error } = await supabase.from('safety_checklist').insert(baseInsert).select().single();
+
+    if (error && /audit_date|created_by|updated_at/i.test(String(error.message || ''))) {
+      const legacyInsert = {
+        rule_name: localRec.item,
+        category: localRec.category,
+        description: localRec.description,
+        critical: localRec.critical,
+        compliance_status: 'Under Review',
+      };
+      ({ data, error } = await supabase.from('safety_checklist').insert(legacyInsert).select().single());
+    }
+
     if (error) {
       if (isMissingRelationError(error)) {
-        setChecklist(prev => [...prev, { ...clean, id: Date.now(), checked: false }]);
-        return;
+        setChecklist(prev => [...prev, localRec]);
+        return { ok: true, data: localRec };
       }
       showToast?.(error.message, 'error');
-      return;
+      return { ok: false };
     }
-    if (data) setChecklist(prev => [...prev, mapChecklistFromDb(data)]);
+    if (data) {
+      const mapped = {
+        ...mapChecklistFromDb(data),
+        auditDate: data.audit_date || auditDate,
+        createdByName: data.created_by_name || creatorName,
+        createdByRole: data.created_by_role || creatorRole,
+        createdByEmail: data.created_by_email || creatorEmail,
+      };
+      setChecklist(prev => [...prev, mapped]);
+      return { ok: true, data: mapped };
+    }
+    return { ok: true };
   };
 
-  // Appointments
+  const updateChecklistItem = async (id, patch) => {
+    const clean = sanitizeObject(patch);
+    if (clean.description !== undefined) {
+      const cleanDesc = String(clean.description || '').trim();
+      if (cleanDesc && !isAlphabeticalName(cleanDesc)) {
+        showToast?.(`Guideline Description: ${ALPHA_NAME_ERROR}`, 'error');
+        return { ok: false };
+      }
+    }
+
+    setChecklist(prev => prev.map(c => (c.id === id ? { ...c, ...clean } : c)));
+    if (!supabase) return { ok: true };
+
+    const dbPatch = {};
+    if (clean.item !== undefined) dbPatch.rule_name = clean.item;
+    if (clean.category !== undefined) dbPatch.category = clean.category;
+    if (clean.description !== undefined) dbPatch.description = clean.description;
+    if (patch.critical !== undefined) dbPatch.critical = Boolean(patch.critical);
+    if (clean.complianceStatus !== undefined) dbPatch.compliance_status = clean.complianceStatus;
+    if (clean.auditDate !== undefined) dbPatch.audit_date = clean.auditDate;
+    dbPatch.updated_at = new Date().toISOString();
+
+    let { data, error } = await supabase.from('safety_checklist').update(dbPatch).eq('checklist_id', id).select().single();
+    if (error && /audit_date|updated_at/i.test(String(error.message || ''))) {
+      const legacyPatch = { ...dbPatch };
+      delete legacyPatch.audit_date;
+      delete legacyPatch.updated_at;
+      ({ data, error } = await supabase.from('safety_checklist').update(legacyPatch).eq('checklist_id', id).select().single());
+    }
+    if (error && !isMissingRelationError(error)) {
+      showToast?.(error.message, 'error');
+      return { ok: false };
+    }
+    if (data) setChecklist(prev => prev.map(c => c.id === id ? mapChecklistFromDb(data) : c));
+    return { ok: true };
+  };
+
+  const deleteChecklistItem = async (id) => {
+    setChecklist(prev => prev.filter(c => c.id !== id));
+    if (!supabase) return { ok: true };
+    const { error } = await supabase.from('safety_checklist').delete().eq('checklist_id', id);
+    if (error && !isMissingRelationError(error)) {
+      showToast?.(error.message, 'error');
+      return { ok: false };
+    }
+    return { ok: true };
+  };
+
+  const submitSafetyAudit = (auditPayload = {}) => {
+    const clean = sanitizeObject(auditPayload);
+    const total = Number(clean.totalRules ?? checklist.length);
+    const checkedCount = Number(clean.checkedCount ?? checklist.filter(c => c.checked).length);
+    const scorePct = total > 0 ? Math.round((checkedCount / total) * 100) : 0;
+    const entry = {
+      id: `audit-${Date.now()}`,
+      auditDate: clean.auditDate || new Date().toISOString().split('T')[0],
+      submittedBy: user?.name || clean.submittedBy || 'Safety Team',
+      submittedRole: user?.role || clean.submittedRole || 'safety',
+      totalRules: total,
+      checkedCount,
+      scorePct,
+      notes: clean.notes || 'Routine weekly safety compliance audit archived',
+    };
+    setSafetyAuditLogs(prev => {
+      const next = [entry, ...prev];
+      saveJson(SAFETY_AUDIT_LOGS_STORAGE_KEY, next);
+      return next;
+    });
+    return { ok: true, data: entry };
+  };
+
+  const deleteSafetyAudit = (auditId) => {
+    setSafetyAuditLogs(prev => {
+      const next = prev.filter(a => a.id !== auditId);
+      saveJson(SAFETY_AUDIT_LOGS_STORAGE_KEY, next);
+      return next;
+    });
+  };
+
+  // Appointments (supports pending client bookings, approval/rejection, edit, delete)
   const addAppointment = async (apt) => {
     const clean = sanitizeObject(apt);
     const localApt = {
       ...clean,
       id: Date.now(),
-      name: clean.name || 'Client',
+      name: clean.name || user?.name || 'Client',
+      email: clean.email || user?.email || '',
+      slotId: apt.slotId || null,
       date: clean.date || new Date().toISOString().split('T')[0],
       time: clean.time || '10:00 AM',
       type: clean.type || 'Site Visit',
       project: clean.project || projects[0]?.name || 'Skyline Tower Phase-1',
       notes: clean.notes || '',
+      decisionNote: clean.decisionNote || '',
       status: clean.status || 'Pending',
+      updatedAt: new Date().toISOString(),
     };
     setAppointments(prev => {
       const next = [localApt, ...prev];
       saveJson(APPOINTMENTS_STORAGE_KEY, next);
       return next;
     });
-    if (!supabase) return;
-    const { data, error } = await supabase.from('manage_appointments').insert({
+    if (!supabase) return { ok: true, data: localApt };
+    const corePayload = {
       client_name: localApt.name,
       project_name: localApt.project,
       appointment_date: localApt.date,
@@ -2623,39 +3282,106 @@ export function AppProvider({ children }) {
       appointment_type: localApt.type,
       notes: localApt.notes,
       appointment_status: localApt.status,
+    };
+    let { data, error } = await supabase.from('manage_appointments').insert({
+      ...corePayload,
+      client_email: localApt.email,
+      slot_id: localApt.slotId,
+      decision_note: localApt.decisionNote,
     }).select().single();
+    if (error) {
+      const fallbackStatus = ['Pending', 'Confirmed', 'Completed', 'Cancelled'].includes(corePayload.appointment_status)
+        ? corePayload.appointment_status
+        : (corePayload.appointment_status === 'Approved' ? 'Confirmed' : corePayload.appointment_status === 'Rejected' ? 'Cancelled' : 'Pending');
+      const fallback = await supabase.from('manage_appointments').insert({
+        ...corePayload,
+        appointment_status: fallbackStatus,
+      }).select().single();
+      data = fallback.data;
+      error = fallback.error;
+    }
     if (!error && data) {
+      const mapped = mapAppointmentFromDb(data);
       setAppointments(prev => {
-        const next = prev.map(a => a.id === localApt.id ? mapAppointmentFromDb(data) : a);
+        const next = prev.map(a => a.id === localApt.id ? mapped : a);
         saveJson(APPOINTMENTS_STORAGE_KEY, next);
         return next;
       });
+      return { ok: true, data: mapped };
     }
+    return { ok: true, data: localApt };
   };
 
-  const updateAppointmentStatus = async (id, status) => {
+  const updateAppointment = async (id, patch) => {
+    const clean = sanitizeObject(patch);
+    const nowIso = new Date().toISOString();
     setAppointments(prev => {
-      const next = prev.map(a => a.id === id ? { ...a, status } : a);
+      const next = prev.map(a => a.id === id ? { ...a, ...clean, ...(patch.slotId !== undefined ? { slotId: patch.slotId } : {}), updatedAt: nowIso } : a);
       saveJson(APPOINTMENTS_STORAGE_KEY, next);
       return next;
     });
-    if (!supabase) return;
-    await supabase.from('manage_appointments').update({ appointment_status: status }).eq('appointment_id', id);
+    if (!supabase) return { ok: true };
+    const coreDbPatch = {};
+    if (clean.name !== undefined) coreDbPatch.client_name = clean.name;
+    if (clean.project !== undefined) coreDbPatch.project_name = clean.project;
+    if (clean.date !== undefined) coreDbPatch.appointment_date = clean.date;
+    if (clean.time !== undefined) coreDbPatch.slot_time = clean.time;
+    if (clean.type !== undefined) coreDbPatch.appointment_type = clean.type;
+    if (clean.notes !== undefined) coreDbPatch.notes = clean.notes;
+    if (clean.status !== undefined) coreDbPatch.appointment_status = clean.status;
+
+    const fullDbPatch = {
+      ...coreDbPatch,
+      ...(clean.email !== undefined ? { client_email: clean.email } : {}),
+      ...(patch.slotId !== undefined ? { slot_id: patch.slotId } : {}),
+      ...(clean.decisionNote !== undefined ? { decision_note: clean.decisionNote } : {}),
+      updated_at: nowIso,
+    };
+
+    const { error } = await supabase.from('manage_appointments').update(fullDbPatch).eq('appointment_id', id);
+    if (error && Object.keys(coreDbPatch).length > 0) {
+      const fallbackPatch = { ...coreDbPatch };
+      if (fallbackPatch.appointment_status === 'Approved') fallbackPatch.appointment_status = 'Confirmed';
+      if (fallbackPatch.appointment_status === 'Rejected') fallbackPatch.appointment_status = 'Cancelled';
+      await supabase.from('manage_appointments').update(fallbackPatch).eq('appointment_id', id);
+    }
+    return { ok: true };
   };
 
-  // Galleries
+  const updateAppointmentStatus = async (id, status, decisionNote) => (
+    updateAppointment(id, {
+      status,
+      ...(decisionNote !== undefined ? { decisionNote } : {}),
+    })
+  );
+
+  const deleteAppointment = async (id) => {
+    setAppointments(prev => {
+      const next = prev.filter(a => a.id !== id);
+      saveJson(APPOINTMENTS_STORAGE_KEY, next);
+      return next;
+    });
+    if (!supabase) return { ok: true };
+    await supabase.from('manage_appointments').delete().eq('appointment_id', id);
+    return { ok: true };
+  };
+
+  // Galleries (Project-Based & Multi-Image CRUD)
   const addGalleryItem = async (item) => {
+    const rawImages = normalizeEquipmentImages(item?.imageUrls, item?.imageUrl || item?.filePath);
     const clean = sanitizeObject(item);
+    const finalUrls = rawImages.imageUrls.length > 0 ? rawImages.imageUrls : ['/gallery/front-elevation.jpg'];
     const localItem = {
       id: clean.id || Date.now(),
       title: clean.title || 'Project Photo',
-      project: clean.project || 'Skyline Tower Phase-1',
-      tag: clean.tag || 'Exterior',
+      project: clean.project || projects[0]?.name || 'Skyline Tower Phase-1',
+      tag: clean.tag || 'Infrastructure',
       price: clean.price || '',
       area: clean.area || '',
       amenities: clean.amenities || '',
       description: clean.description || '',
-      imageUrl: clean.imageUrl || clean.filePath || '/gallery/front-elevation.jpg',
+      imageUrl: finalUrls[0],
+      imageUrls: finalUrls,
       date: clean.date || new Date().toISOString().split('T')[0],
     };
     setGalleries(prev => {
@@ -2663,8 +3389,9 @@ export function AppProvider({ children }) {
       saveJson(GALLERY_STORAGE_KEY, next);
       return next;
     });
-    if (!supabase) return;
-    const { data, error } = await supabase.from('manage_galleries').insert({
+    if (!supabase) return { ok: true, data: localItem };
+
+    const insertPayload = {
       title: localItem.title,
       project_name: localItem.project,
       media_tag: localItem.tag,
@@ -2673,8 +3400,20 @@ export function AppProvider({ children }) {
       amenities_text: localItem.amenities,
       description: localItem.description,
       image_url: localItem.imageUrl,
+      image_urls: localItem.imageUrls,
       uploaded_date: localItem.date,
-    }).select().single();
+    };
+
+    let { data, error } = await supabase.from('manage_galleries').insert(insertPayload).select().single();
+    if (error && String(error.message || '').toLowerCase().includes('image_urls')) {
+      const legacyPayload = {
+        ...insertPayload,
+        image_url: localItem.imageUrls.length > 1 ? JSON.stringify(localItem.imageUrls) : localItem.imageUrl,
+      };
+      delete legacyPayload.image_urls;
+      ({ data, error } = await supabase.from('manage_galleries').insert(legacyPayload).select().single());
+    }
+
     if (!error && data) {
       setGalleries(prev => {
         const next = prev.map(g => g.id === localItem.id ? mapGalleryFromDb(data) : g);
@@ -2682,6 +3421,59 @@ export function AppProvider({ children }) {
         return next;
       });
     }
+    return { ok: !error };
+  };
+
+  const updateGalleryItem = async (id, patch) => {
+    const hasImagesPatch = patch && (patch.imageUrls !== undefined || patch.imageUrl !== undefined);
+    const rawImages = hasImagesPatch ? normalizeEquipmentImages(patch.imageUrls, patch.imageUrl) : null;
+    const clean = sanitizeObject(patch);
+
+    setGalleries(prev => {
+      const next = prev.map(g => (
+        g.id === id
+          ? {
+              ...g,
+              ...clean,
+              ...(rawImages ? { imageUrl: rawImages.imageUrl, imageUrls: rawImages.imageUrls } : {}),
+            }
+          : g
+      ));
+      saveJson(GALLERY_STORAGE_KEY, next);
+      return next;
+    });
+
+    if (!supabase) return { ok: true };
+    const dbPatch = {};
+    if (clean.title !== undefined) dbPatch.title = clean.title;
+    if (clean.project !== undefined) dbPatch.project_name = clean.project;
+    if (clean.tag !== undefined) dbPatch.media_tag = clean.tag;
+    if (clean.price !== undefined) dbPatch.price_label = clean.price;
+    if (clean.area !== undefined) dbPatch.area_label = clean.area;
+    if (clean.amenities !== undefined) dbPatch.amenities_text = clean.amenities;
+    if (clean.description !== undefined) dbPatch.description = clean.description;
+    if (rawImages) {
+      dbPatch.image_url = rawImages.imageUrl;
+      dbPatch.image_urls = rawImages.imageUrls;
+    }
+
+    let { data, error } = await supabase.from('manage_galleries').update(dbPatch).eq('media_id', id).select().single();
+    if (error && String(error.message || '').toLowerCase().includes('image_urls')) {
+      const legacyPatch = {
+        ...dbPatch,
+        image_url: rawImages && rawImages.imageUrls.length > 1 ? JSON.stringify(rawImages.imageUrls) : (rawImages?.imageUrl ?? ''),
+      };
+      delete legacyPatch.image_urls;
+      ({ data, error } = await supabase.from('manage_galleries').update(legacyPatch).eq('media_id', id).select().single());
+    }
+    if (!error && data) {
+      setGalleries(prev => {
+        const next = prev.map(g => g.id === id ? mapGalleryFromDb(data) : g);
+        saveJson(GALLERY_STORAGE_KEY, next);
+        return next;
+      });
+    }
+    return { ok: !error };
   };
 
   const deleteGalleryItem = async (id) => {
@@ -2697,19 +3489,27 @@ export function AppProvider({ children }) {
   // Enquiries
   const addEnquiry = async (enq) => {
     const clean = sanitizeObject(enq);
+    const initialStatus = clean.status || 'New';
+    const isSeenInitial = Boolean(enq.seen || initialStatus === 'Seen');
+    const seenTimestamp = isSeenInitial ? (enq.seenAt || new Date().toISOString()) : null;
     const localEnq = {
       ...clean,
       id: Date.now(),
-      date: new Date().toISOString().split('T')[0],
-      status: 'New',
+      date: clean.date || new Date().toISOString().split('T')[0],
+      status: initialStatus,
+      seen: isSeenInitial,
+      seenAt: seenTimestamp,
+      resentCount: 0,
+      lastResentAt: null,
+      updatedAt: new Date().toISOString(),
     };
     setEnquiries(prev => {
       const next = [localEnq, ...prev];
       saveJson(ENQUIRIES_STORAGE_KEY, next);
       return next;
     });
-    if (!supabase) return;
-    const { data, error } = await supabase.from('manage_enquiries').insert({
+    if (!supabase) return { ok: true, data: localEnq };
+    const corePayload = {
       client_name: clean.name || 'Client',
       email: clean.email || user?.email || '',
       phone: clean.phone || '',
@@ -2718,26 +3518,140 @@ export function AppProvider({ children }) {
       budget_range: clean.budget || '-',
       message: clean.msg || '',
       enquiry_date: localEnq.date,
-      enquiry_status: 'New',
+      enquiry_status: initialStatus,
+    };
+    let { data, error } = await supabase.from('manage_enquiries').insert({
+      ...corePayload,
+      is_seen: isSeenInitial,
+      seen_at: seenTimestamp,
+      resent_count: 0,
     }).select().single();
+    if (error) {
+      const fallbackStatus = ['New', 'Contacted', 'Closed'].includes(corePayload.enquiry_status) ? corePayload.enquiry_status : 'New';
+      const fallback = await supabase.from('manage_enquiries').insert({
+        ...corePayload,
+        enquiry_status: fallbackStatus,
+      }).select().single();
+      data = fallback.data;
+      error = fallback.error;
+    }
     if (!error && data) {
+      const mapped = mapEnquiryFromDb(data);
       setEnquiries(prev => {
-        const next = prev.map(e => e.id === localEnq.id ? mapEnquiryFromDb(data) : e);
+        const next = prev.map(e => e.id === localEnq.id ? mapped : e);
         saveJson(ENQUIRIES_STORAGE_KEY, next);
         return next;
       });
+      return { ok: true, data: mapped };
     }
+    return { ok: true, data: localEnq };
   };
 
   const updateEnquiry = async (id, patch) => {
     const clean = sanitizeObject(patch);
+    const nowIso = new Date().toISOString();
+    const hasExplicitSeen = Object.prototype.hasOwnProperty.call(patch, 'seen');
+    const markedSeen = hasExplicitSeen
+      ? Boolean(patch.seen)
+      : (clean.status ? ['Seen', 'Contacted', 'Resent', 'Closed'].includes(clean.status) : undefined);
+
+    const normalizedPatch = {
+      ...clean,
+      ...(markedSeen !== undefined ? { seen: markedSeen } : {}),
+      ...(markedSeen === true && !clean.seenAt ? { seenAt: patch.seenAt || nowIso } : {}),
+      ...(markedSeen === false ? { seenAt: null } : {}),
+      ...(patch.resentCount !== undefined ? { resentCount: Number(patch.resentCount) || 0 } : {}),
+      ...(patch.lastResentAt !== undefined ? { lastResentAt: patch.lastResentAt } : {}),
+      updatedAt: nowIso,
+    };
+
     setEnquiries(prev => {
-      const next = prev.map(e => e.id === id ? { ...e, ...clean } : e);
+      const next = prev.map(e => {
+        if (e.id !== id) return e;
+        const merged = { ...e, ...normalizedPatch };
+        if (normalizedPatch.seen === true && e.seenAt && !patch.seenAt) {
+          merged.seenAt = e.seenAt;
+        }
+        return merged;
+      });
       saveJson(ENQUIRIES_STORAGE_KEY, next);
       return next;
     });
-    if (!supabase || !clean.status) return;
-    await supabase.from('manage_enquiries').update({ enquiry_status: clean.status }).eq('enquiry_id', id);
+
+    if (!supabase) return { ok: true };
+
+    const coreDbPatch = {};
+    if (clean.name !== undefined) coreDbPatch.client_name = clean.name;
+    if (clean.email !== undefined) coreDbPatch.email = clean.email;
+    if (clean.phone !== undefined) coreDbPatch.phone = clean.phone;
+    if (clean.type !== undefined) coreDbPatch.enquiry_type = clean.type;
+    if (clean.project !== undefined) coreDbPatch.project_name = clean.project || '-';
+    if (clean.budget !== undefined) coreDbPatch.budget_range = clean.budget || '-';
+    if (clean.msg !== undefined) coreDbPatch.message = clean.msg;
+    if (clean.date !== undefined) coreDbPatch.enquiry_date = clean.date;
+    if (clean.status !== undefined) coreDbPatch.enquiry_status = clean.status;
+
+    const fullDbPatch = {
+      ...coreDbPatch,
+      ...(normalizedPatch.seen !== undefined ? { is_seen: normalizedPatch.seen } : {}),
+      ...(normalizedPatch.seenAt !== undefined ? { seen_at: normalizedPatch.seenAt } : {}),
+      ...(normalizedPatch.resentCount !== undefined ? { resent_count: normalizedPatch.resentCount } : {}),
+      ...(normalizedPatch.lastResentAt !== undefined ? { last_resent_at: normalizedPatch.lastResentAt } : {}),
+      updated_at: nowIso,
+    };
+
+    const { error } = await supabase.from('manage_enquiries').update(fullDbPatch).eq('enquiry_id', id);
+    if (error && Object.keys(coreDbPatch).length > 0) {
+      const safeCorePatch = { ...coreDbPatch };
+      if (safeCorePatch.enquiry_status && !['New', 'Contacted', 'Closed'].includes(safeCorePatch.enquiry_status)) {
+        safeCorePatch.enquiry_status = safeCorePatch.enquiry_status === 'Resent' ? 'Contacted' : 'New';
+      }
+      await supabase.from('manage_enquiries').update(safeCorePatch).eq('enquiry_id', id);
+    }
+    return { ok: true };
+  };
+
+  const deleteEnquiry = async (id) => {
+    setEnquiries(prev => {
+      const next = prev.filter(e => e.id !== id);
+      saveJson(ENQUIRIES_STORAGE_KEY, next);
+      return next;
+    });
+    if (!supabase) return { ok: true };
+    await supabase.from('manage_enquiries').delete().eq('enquiry_id', id);
+    return { ok: true };
+  };
+
+  const resendEnquiry = async (id, options = {}) => {
+    const target = enquiries.find(e => e.id === id);
+    if (!target) return { ok: false };
+    const nowIso = new Date().toISOString();
+    const nextCount = (Number(target.resentCount) || 0) + 1;
+    const followUpNote = typeof options.note === 'string' ? sanitizeText(options.note, 400).trim() : '';
+    const updatedMsg = followUpNote
+      ? `${target.msg}\n[Resent ${nowIso.slice(0, 10)}]: ${followUpNote}`
+      : target.msg;
+
+    await updateEnquiry(id, {
+      status: 'Resent',
+      seen: true,
+      seenAt: target.seenAt || nowIso,
+      resentCount: nextCount,
+      lastResentAt: nowIso,
+      msg: updatedMsg,
+    });
+
+    if (supabase) {
+      const matchedProject = projects.find(p => p.name === target.project);
+      await supabase.from('communication').insert({
+        project_id: matchedProject?.id || null,
+        sender_role: user?.role || 'admin',
+        sender_id: Number(user?.dbId) || 1,
+        receiver_role: options.recipientRole || 'client',
+        message_text: `Resent enquiry #${id} (${target.name} • ${target.type}${target.email ? ` • ${target.email}` : ''})${followUpNote ? ` — ${followUpNote}` : ''}`,
+      });
+    }
+    return { ok: true, resentCount: nextCount, lastResentAt: nowIso };
   };
 
   // Generate Reports Audit Log
@@ -2757,12 +3671,227 @@ export function AppProvider({ children }) {
     if (!error && data) setReportLogs(prev => [data, ...prev]);
   };
 
-  // Issues & Salaries
-  const addIssue = (issue) => setIssues(prev => [...prev, { ...sanitizeObject(issue), id: Date.now(), date: new Date().toISOString().split('T')[0], status: 'Open' }]);
-  const resolveIssue = (id) => setIssues(prev => prev.map(i => i.id === id ? { ...i, status: 'Resolved' } : i));
+  // Unified Incident & Issue Management (DB-synced, cross-departmental, notifications + audit logs)
+  const recordIssueNotification = (entry) => {
+    const notif = {
+      id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      ...entry,
+    };
+    setIssueNotifications(prev => {
+      const next = [notif, ...prev].slice(0, 100);
+      saveJson(ISSUE_NOTIFS_STORAGE_KEY, next);
+      return next;
+    });
+  };
+
+  const addIssue = async (issue) => {
+    const clean = sanitizeObject(issue);
+    const nowIso = new Date().toISOString();
+    const today = nowIso.split('T')[0];
+    const severity = clean.severity || 'Medium';
+    const assignedDept = clean.assignedDept || (clean.category === 'Safety' ? 'safety' : clean.category === 'Equipment' || clean.category === 'Material' ? 'material' : 'civil');
+    const assignedTo = clean.assignedTo || 'Unassigned';
+    const reporter = clean.reporter || user?.name || 'Staff';
+    const reporterRole = clean.reporterRole || user?.role || 'pm';
+
+    const initialLog = {
+      id: `log-${Date.now()}`,
+      action: 'Reported',
+      summary: `Created as ${severity} severity, assigned to ${assignedDept.toUpperCase()} (${assignedTo})`,
+      performedBy: reporter,
+      role: reporterRole,
+      timestamp: nowIso,
+    };
+
+    const localIssue = normalizeIssueItem({
+      id: Date.now(),
+      title: clean.title || 'Site Incident',
+      description: clean.description || '',
+      category: clean.category || 'Structural',
+      severity,
+      status: 'Open',
+      project: clean.project || projects[0]?.name || 'General',
+      location: clean.location || '',
+      reporter,
+      reporterRole,
+      assignedDept,
+      assignedTo,
+      dueDate: clean.dueDate || '',
+      resolutionNote: '',
+      date: today,
+      auditLogs: [initialLog],
+      updatedAt: nowIso,
+    });
+
+    setIssues(prev => {
+      const next = [localIssue, ...prev];
+      saveJson(ISSUES_STORAGE_KEY, next);
+      return next;
+    });
+
+    recordIssueNotification({
+      issueId: localIssue.id,
+      title: localIssue.title,
+      targetDept: assignedDept,
+      targetUser: assignedTo,
+      severity,
+      message: `New ${severity} issue "${localIssue.title}" assigned to ${assignedDept.toUpperCase()} (${assignedTo}) on ${localIssue.project}.`,
+    });
+
+    if (supabase) {
+      const { data, error } = await supabase.from('manage_issues').insert({
+        title: localIssue.title,
+        description: localIssue.description,
+        category: localIssue.category,
+        severity: localIssue.severity,
+        issue_status: localIssue.status,
+        project_name: localIssue.project,
+        site_location: localIssue.location,
+        reporter_name: localIssue.reporter,
+        reporter_role: localIssue.reporterRole,
+        assigned_department: localIssue.assignedDept,
+        assigned_to: localIssue.assignedTo,
+        due_date: localIssue.dueDate || null,
+        resolution_note: '',
+        audit_logs: localIssue.auditLogs,
+        reported_date: localIssue.date,
+        updated_at: nowIso,
+      }).select().single();
+      if (!error && data) {
+        const mapped = mapIssueFromDb(data);
+        setIssues(prev => {
+          const next = prev.map(i => i.id === localIssue.id ? mapped : i);
+          saveJson(ISSUES_STORAGE_KEY, next);
+          return next;
+        });
+      }
+      const matchedProject = projects.find(p => p.name === localIssue.project);
+      await supabase.from('communication').insert({
+        project_id: matchedProject?.id || null,
+        sender_role: reporterRole,
+        sender_id: Number(user?.dbId) || 1,
+        receiver_role: assignedDept,
+        message_text: `[ISSUE ${severity.toUpperCase()}] ${localIssue.title} — Assigned to ${assignedTo} (${localIssue.project})`,
+      });
+    }
+    return { ok: true, data: localIssue };
+  };
+
+  const updateIssue = async (id, patch, auditAction = 'Updated') => {
+    const current = issues.find(i => i.id === id);
+    if (!current) return { ok: false };
+    const clean = sanitizeObject(patch);
+    const nowIso = new Date().toISOString();
+
+    const changes = [];
+    if (clean.status && clean.status !== current.status) changes.push(`Status: ${current.status} -> ${clean.status}`);
+    if (clean.severity && clean.severity !== current.severity) changes.push(`Severity: ${current.severity} -> ${clean.severity}`);
+    if (clean.assignedDept && clean.assignedDept !== current.assignedDept) changes.push(`Dept: ${current.assignedDept} -> ${clean.assignedDept}`);
+    if (clean.assignedTo && clean.assignedTo !== current.assignedTo) changes.push(`Assignee: ${current.assignedTo} -> ${clean.assignedTo}`);
+    if (clean.resolutionNote !== undefined && clean.resolutionNote !== current.resolutionNote) changes.push('Updated resolution note');
+
+    const logEntry = {
+      id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      action: auditAction,
+      summary: changes.length > 0 ? changes.join(' | ') : 'Updated incident details',
+      performedBy: user?.name || 'Staff',
+      role: user?.role || 'admin',
+      timestamp: nowIso,
+    };
+
+    const updated = {
+      ...current,
+      ...clean,
+      updatedAt: nowIso,
+      auditLogs: [logEntry, ...(Array.isArray(current.auditLogs) ? current.auditLogs : [])],
+    };
+
+    setIssues(prev => {
+      const next = prev.map(i => i.id === id ? updated : i);
+      saveJson(ISSUES_STORAGE_KEY, next);
+      return next;
+    });
+
+    const escalated = clean.severity && ['High', 'Critical'].includes(clean.severity) && clean.severity !== current.severity;
+    const reassigned = (clean.assignedDept && clean.assignedDept !== current.assignedDept) || (clean.assignedTo && clean.assignedTo !== current.assignedTo);
+    if (escalated || reassigned || clean.status === 'Resolved') {
+      recordIssueNotification({
+        issueId: id,
+        title: updated.title,
+        targetDept: updated.assignedDept,
+        targetUser: updated.assignedTo,
+        severity: updated.severity,
+        message: escalated
+          ? `ESCALATED to ${updated.severity}: "${updated.title}"`
+          : reassigned
+            ? `Reassigned "${updated.title}" to ${updated.assignedDept.toUpperCase()} (${updated.assignedTo})`
+            : `Resolved: "${updated.title}" by ${user?.name || 'Staff'}`,
+      });
+    }
+
+    if (supabase) {
+      const dbPatch = {
+        audit_logs: updated.auditLogs,
+        updated_at: nowIso,
+      };
+      if (clean.title !== undefined) dbPatch.title = updated.title;
+      if (clean.description !== undefined) dbPatch.description = updated.description;
+      if (clean.category !== undefined) dbPatch.category = updated.category;
+      if (clean.severity !== undefined) dbPatch.severity = updated.severity;
+      if (clean.status !== undefined) dbPatch.issue_status = updated.status;
+      if (clean.project !== undefined) dbPatch.project_name = updated.project;
+      if (clean.location !== undefined) dbPatch.site_location = updated.location;
+      if (clean.assignedDept !== undefined) dbPatch.assigned_department = updated.assignedDept;
+      if (clean.assignedTo !== undefined) dbPatch.assigned_to = updated.assignedTo;
+      if (clean.dueDate !== undefined) dbPatch.due_date = updated.dueDate || null;
+      if (clean.resolutionNote !== undefined) dbPatch.resolution_note = updated.resolutionNote;
+      await supabase.from('manage_issues').update(dbPatch).eq('issue_id', id);
+    }
+    return { ok: true, data: updated };
+  };
+
+  const resolveIssue = async (id, resolutionNote = '') => (
+    updateIssue(id, { status: 'Resolved', ...(resolutionNote ? { resolutionNote } : {}) }, 'Resolved')
+  );
+
+  const deleteIssue = async (id) => {
+    setIssues(prev => {
+      const next = prev.filter(i => i.id !== id);
+      saveJson(ISSUES_STORAGE_KEY, next);
+      return next;
+    });
+    if (!supabase) return { ok: true };
+    await supabase.from('manage_issues').delete().eq('issue_id', id);
+    return { ok: true };
+  };
+
+  const clearIssueNotifications = () => {
+    setIssueNotifications([]);
+    saveJson(ISSUE_NOTIFS_STORAGE_KEY, []);
+  };
 
   const staffList = useMemo(() => users.filter(u => u.role !== 'client'), [users]);
   const pmUsers = useMemo(() => users.filter(u => u.role === 'pm'), [users]);
+  const registeredClients = useMemo(() => {
+    const byEmail = new Map();
+    users
+      .filter(u => u.role === 'client')
+      .forEach(c => {
+        const key = String(c.email || c.id || c.name || '').trim().toLowerCase();
+        if (!key) return;
+        if (!byEmail.has(key)) {
+          byEmail.set(key, {
+            id: c.id,
+            name: c.name || c.email?.split('@')[0] || 'Client',
+            email: c.email || '',
+            phone: c.phone || '',
+            createdAt: c.createdAt || null,
+          });
+        }
+      });
+    return Array.from(byEmail.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [users]);
   const roleOptions = useMemo(() => getAllRoleOptions(customRoles), [customRoles]);
   const staffRoleOptions = useMemo(() => roleOptions.filter(r => r.portalRole !== 'client'), [roleOptions]);
 
@@ -2874,26 +4003,28 @@ export function AppProvider({ children }) {
   return (
     <AppContext.Provider value={{
       projects, setProjects, addProject, updateProject, deleteProject,
+      projectTasks, addProjectTask, updateProjectTask, deleteProjectTask,
       projectTypes, addProjectType, updateProjectType, deleteProjectType,
       inventory, addInventoryItem, updateInventoryItem, deleteInventoryItem,
       equipment, setEquipment, addEquipment, updateEquipment, deleteEquipment,
       equipmentTypes, addEquipmentType, updateEquipmentType, deleteEquipmentType,
       attendance,
-      checklist, toggleCheck, addChecklistItem,
-      enquiries, addEnquiry, updateEnquiry,
-      appointments, addAppointment, updateAppointmentStatus,
-      issues, addIssue, resolveIssue,
+      checklist, toggleCheck, addChecklistItem, updateChecklistItem, deleteChecklistItem,
+      safetyAuditLogs, submitSafetyAudit, deleteSafetyAudit,
+      enquiries, addEnquiry, updateEnquiry, deleteEnquiry, resendEnquiry,
+      appointments, addAppointment, updateAppointment, updateAppointmentStatus, deleteAppointment,
+      issues, addIssue, updateIssue, resolveIssue, deleteIssue, issueNotifications, clearIssueNotifications,
       workers, setWorkers,
       salaries, addSalary, updateSalary, deleteSalary, runMonthlyAutoSalary, salaryHistory, clearSalaryHistory,
-      users, staffList, pmUsers, addUser, provisionUserAuth, updateUser, deleteUser,
+      users, staffList, pmUsers, registeredClients, addUser, provisionUserAuth, updateUser, deleteUser,
       customRoles, roleOptions, staffRoleOptions, addCustomRoleType, deleteCustomRoleType,
       userHistory, clearUserHistory,
-      galleries, addGalleryItem, deleteGalleryItem,
+      galleries, addGalleryItem, updateGalleryItem, deleteGalleryItem,
       payments, addPayment, updatePayment, deletePayment,
       productApprovals, addProductApproval, updateProductApproval, deleteProductApproval,
-      amenities, addAmenity, deleteAmenity,
-      infrastructure, addInfrastructure, deleteInfrastructure,
-      slots, addSlot, deleteSlot,
+      amenities, addAmenity, updateAmenity, deleteAmenity,
+      infrastructure, addInfrastructure, updateInfrastructure, deleteInfrastructure,
+      slots, addSlot, updateSlot, deleteSlot,
       reportLogs, logGeneratedReport,
       workCompletion, communication,
       companyInfo, updateCompanyInfo,

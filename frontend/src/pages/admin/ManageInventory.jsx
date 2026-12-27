@@ -17,7 +17,7 @@ import {
   isValidNonNegativeNumber,
   sanitizeText,
 } from '../../utils/sanitize';
-import { getActiveBranchNames, getUnifiedLocationHierarchy, matchesUnifiedLocation } from '../../utils/locations';
+import { getUnifiedLocationHierarchy, matchesUnifiedLocation } from '../../utils/locations';
 import UnifiedLocationFilter from '../../components/common/UnifiedLocationFilter';
 
 const DEFAULT_CATEGORIES = ['Binding', 'Metal', 'Aggregate', 'Masonry', 'Formwork', 'Finishing', 'Plumbing', 'Other'];
@@ -50,9 +50,7 @@ export default function ManageInventory({ readOnly = false }) {
     name: '', category: 'Binding', unit: 'Bags', qty: '', minQty: '', price: '', supplier: '', location: '',
   });
 
-  // Modal Site Location stays strictly synced to active sub-branches in Company Management;
-  // Page filter uses the unified hierarchy (Company Sub-Branches + Active Projects).
-  const activeBranchLocations = getActiveBranchNames(branches);
+  // Both page filter and modal Site Location use the unified hierarchy (Company Sub-Branches + Projects).
   const { allOptions: unifiedLocations } = getUnifiedLocationHierarchy(branches, projects);
   const safeLocationFilter = locationFilter === 'all' || unifiedLocations.includes(locationFilter)
     ? locationFilter
@@ -118,7 +116,7 @@ export default function ManageInventory({ readOnly = false }) {
     setNewCategoryName('');
     setForm({
       name: '', category: categoryOptions[0] || 'Binding', unit: 'Bags', qty: '', minQty: '', price: '', supplier: '',
-      location: activeBranchLocations[0] || '',
+      location: unifiedLocations[0] || '',
     });
     setShowModal(true);
   }
@@ -127,7 +125,8 @@ export default function ManageInventory({ readOnly = false }) {
     setSelected(item);
     setAddingCategory(false);
     setNewCategoryName('');
-    const validLocation = activeBranchLocations.includes(item.location) ? item.location : '';
+    const matchedUnified = unifiedLocations.find(loc => matchesUnifiedLocation(item.location, loc, branches, projects)) || '';
+    const validLocation = unifiedLocations.includes(item.location) ? item.location : matchedUnified;
     setForm({
       name: item.name || '',
       category: item.category || categoryOptions[0] || 'Binding',
@@ -149,13 +148,13 @@ export default function ManageInventory({ readOnly = false }) {
       return;
     }
 
-    if (activeBranchLocations.length === 0) {
-      showToast('No active sub-branches found in Company Management. Please add an active sub-branch first.', 'error');
+    if (unifiedLocations.length === 0) {
+      showToast('No active sub-branches or projects found. Please add one first.', 'error');
       return;
     }
     const cleanLocation = String(form.location || '').trim();
-    if (!activeBranchLocations.includes(cleanLocation)) {
-      showToast('Please select an active sub-branch from Company Management.', 'error');
+    if (!unifiedLocations.includes(cleanLocation)) {
+      showToast('Please select a valid branch or project location.', 'error');
       return;
     }
 
@@ -335,25 +334,14 @@ export default function ManageInventory({ readOnly = false }) {
                   </div>
                   <div className="form-group">
                     <label className="form-label">Site Location *</label>
-                    <select
-                      className="form-control"
-                      value={form.location}
-                      onChange={e => setForm(f => ({ ...f, location: e.target.value }))}
+                    <UnifiedLocationFilter
+                      includeAllOption={false}
                       required
-                    >
-                      {activeBranchLocations.length === 0 ? (
-                        <option value="">No active sub-branches in Company Management</option>
-                      ) : (
-                        <>
-                          {!activeBranchLocations.includes(form.location) && (
-                            <option value="">Select active sub-branch...</option>
-                          )}
-                          {activeBranchLocations.map(branch => (
-                            <option key={branch} value={branch}>{branch}</option>
-                          ))}
-                        </>
-                      )}
-                    </select>
+                      value={form.location}
+                      onChange={val => setForm(f => ({ ...f, location: val }))}
+                      ariaLabel="Site Location"
+                      style={{ width: '100%' }}
+                    />
                   </div>
                 </div>
                 <div className="form-row form-row-2">

@@ -9,6 +9,7 @@ import autoTable from 'jspdf-autotable';
 import html2canvas from 'html2canvas';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
+import { useSettings } from '../../context/SettingsContext';
 import { ROLE_LABELS } from '../../data/mockData';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import BrandMark from '../../components/common/BrandMark';
@@ -249,13 +250,14 @@ export default function GenerateReports() {
     reportLogs, logGeneratedReport,
   } = useApp();
   const { showToast } = useAuth();
+  const { settings } = useSettings();
 
   const todayStr = new Date().toISOString().split('T')[0];
   const monthStart = `${todayStr.slice(0, 7)}-01`;
 
   const [reportType, setReportType] = useState(null);
   const [locationFilter, setLocationFilter] = useState('all');
-  const [dateMode, setDateMode] = useState('single'); // 'single' | 'range' | 'all'
+  const [dateMode, setDateMode] = useState(() => settings?.workflows?.defaultReportDateMode || 'single'); // 'single' | 'range' | 'all'
   const [specificDate, setSpecificDate] = useState(todayStr);
   const [fromDate, setFromDate] = useState(monthStart);
   const [toDate, setToDate] = useState(todayStr);
@@ -518,7 +520,7 @@ export default function GenerateReports() {
     doc.setTextColor(253, 164, 129);
     doc.setFontSize(10);
     doc.setFont('helvetica', 'bold');
-    doc.text('INFRATRACK EXECUTIVE INTELLIGENCE SUITE', margin, 26);
+    doc.text(`${(settings?.brandName || 'INFRATRACK').toUpperCase()} EXECUTIVE INTELLIGENCE SUITE`, margin, 26);
 
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(17);
@@ -798,7 +800,7 @@ export default function GenerateReports() {
         onLocationChange={setLocationFilter}
         locationGroups={[
           { label: 'Company Sub-Branches', options: branchOptions },
-          { label: 'Active Projects', options: projectOptions },
+          { label: 'Projects (Active & Historical)', options: projectOptions },
         ]}
         locationLabel="Location / Project Filter"
         chipsClassName="reports-selector-grid"

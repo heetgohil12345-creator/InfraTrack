@@ -1,4 +1,4 @@
-import { useState, useEffect, Fragment } from 'react';
+import { useState, Fragment } from 'react';
 import { UserPlus, Search, X, Eye, EyeOff, History, Users, Wallet, Calendar, Pencil, Check, Trash2, KeyRound, ChevronRight, ChevronDown, Phone, Clock } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
@@ -627,9 +627,11 @@ export default function CreateUser({ initialTab = 'staff' }) {
     setEditingId(null);
   }
 
-  useEffect(() => {
+  const [prevInitialTab, setPrevInitialTab] = useState(initialTab);
+  if (initialTab !== prevInitialTab) {
+    setPrevInitialTab(initialTab);
     if (initialTab) setActiveTab(initialTab);
-  }, [initialTab]);
+  }
 
   const historyList = userHistory.length > 0
     ? userHistory

@@ -1,12 +1,13 @@
 import {
   LayoutDashboard, Building2, HardHat, Users, CreditCard, Wallet,
-  FileText, Package, Truck, CheckCircle2, Hotel, Landmark, ShieldCheck,
-  Image, Mail, Calendar, Clock, ClipboardList, TrendingUp, AlertTriangle,
+  FileText, Package, Truck, CheckCircle2, Landmark, ShieldCheck,
+  Image, Mail, Calendar, ClipboardList, TrendingUp, AlertTriangle,
   MessageSquare, Calculator, Boxes, User, Search, ShoppingCart, Wrench,
   Star, Flame, FileWarning, Settings
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
+import { canAccessPage } from '../../utils/rbac';
 
 const ADMIN_NAV = [
   { label: 'Home', icon: LayoutDashboard, key: 'dashboard' },
@@ -22,15 +23,14 @@ const ADMIN_NAV = [
   { label: 'Manage Inventory', icon: Package, key: 'inventory' },
   { label: 'Equipment Status', icon: Truck, key: 'equipment' },
   { label: 'Approval of Products', icon: CheckCircle2, key: 'approvals' },
-  { label: 'Manage Amenities', icon: Hotel, key: 'amenities' },
   { label: 'Manage Infrastructure', icon: Landmark, key: 'infrastructure' },
   { label: 'SITE & SAFETY', section: true },
   { label: 'Safety Checklist', icon: ShieldCheck, key: 'safety' },
-  { label: 'Manage Galleries', icon: Image, key: 'gallery' },
+  { label: 'Manage Issues', icon: AlertTriangle, key: 'issues' },
+  { label: 'Galleries & Amenities', icon: Image, key: 'gallery' },
   { label: 'CLIENT', section: true },
   { label: 'Manage Enquiries', icon: Mail, key: 'enquiries' },
-  { label: 'Manage Appointments', icon: Calendar, key: 'appointments' },
-  { label: 'Manage Slots', icon: Clock, key: 'slots' },
+  { label: 'Appointments & Slots', icon: Calendar, key: 'appointments' },
   { label: 'SYSTEM', section: true },
   { label: 'System Settings', icon: Settings, key: 'settings' },
 ];
@@ -38,8 +38,7 @@ const ADMIN_NAV = [
 const PM_NAV = [
   { label: 'Dashboard', icon: LayoutDashboard, key: 'dashboard' },
   { label: 'PLANNING', section: true },
-  { label: 'Project Planning', icon: ClipboardList, key: 'planning' },
-  { label: 'Project Monitoring', icon: TrendingUp, key: 'monitoring' },
+  { label: 'Planning & Monitoring', icon: ClipboardList, key: 'planning' },
   { label: 'Manage Issues', icon: AlertTriangle, key: 'issues' },
   { label: 'TEAM', section: true },
   { label: 'CE Attendance', icon: CheckCircle2, key: 'attendance' },
@@ -81,6 +80,7 @@ const MATERIAL_NAV = [
   { label: 'VENDOR', section: true },
   { label: 'Feedback', icon: Star, key: 'feedback' },
   { label: 'OTHER', section: true },
+  { label: 'Manage Issues', icon: AlertTriangle, key: 'issues' },
   { label: 'Attendance', icon: Calendar, key: 'attendance' },
   { label: 'Profile', icon: User, key: 'profile' },
 ];
@@ -93,6 +93,7 @@ const SAFETY_NAV = [
   { label: 'REPORTS', section: true },
   { label: 'Accident & Compliance', icon: FileWarning, key: 'accident' },
   { label: 'OTHER', section: true },
+  { label: 'Manage Issues', icon: AlertTriangle, key: 'issues' },
   { label: 'Attendance', icon: Calendar, key: 'attendance' },
   { label: 'Profile', icon: User, key: 'profile' },
 ];
@@ -107,7 +108,7 @@ const CLIENT_NAV = [
   { label: 'Support Chat', icon: MessageSquare, key: 'chatbot' },
   { label: 'CONTACT', section: true },
   { label: 'Enquire for Project', icon: Mail, key: 'enquiry' },
-  { label: 'Book Appointment', icon: Calendar, key: 'appointment' },
+  { label: 'Appointments & Slots', icon: Calendar, key: 'appointment' },
 ];
 
 export const NAV_BY_ROLE = { admin: ADMIN_NAV, pm: PM_NAV, civil: CIVIL_NAV, material: MATERIAL_NAV, safety: SAFETY_NAV, client: CLIENT_NAV };
@@ -115,7 +116,16 @@ export const NAV_BY_ROLE = { admin: ADMIN_NAV, pm: PM_NAV, civil: CIVIL_NAV, mat
 export default function Sidebar({ activeKey, onNav, isOpen, onClose }) {
   const { user } = useAuth();
   const { settings } = useSettings();
-  const navItems = NAV_BY_ROLE[user?.role] || [];
+  const rawNavItems = NAV_BY_ROLE[user?.role] || [];
+  const permittedItems = rawNavItems.filter(item =>
+    item.section || canAccessPage(user?.role, user?.role, item.key, settings?.rbacOverrides, settings?.features)
+  );
+  // Hide section headers that have zero visible items beneath them
+  const navItems = permittedItems.filter((item, idx) => {
+    if (!item.section) return true;
+    const nextItem = permittedItems[idx + 1];
+    return Boolean(nextItem && !nextItem.section);
+  });
 
   return (
     <>      <div className={`sidebar-overlay ${isOpen ? 'open' : ''}`} onClick={onClose} />      <aside className={`sidebar ${isOpen ? 'open' : ''}`}>        <div className="sidebar-header">          <div className="sidebar-role-badge">            {user?.role?.toUpperCase()} PORTAL

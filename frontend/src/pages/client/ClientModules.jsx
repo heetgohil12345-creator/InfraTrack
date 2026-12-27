@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
-import { Image, Maximize2, MapPin, Tag, X, Calendar, Clock, CheckCircle2, Compass, Download, Send, Bot, Mail } from 'lucide-react';
+import { Image, Maximize2, MapPin, Tag, X, Calendar, Clock, CheckCircle2, Compass, Download, Send, Bot, Mail, ChevronLeft, ChevronRight, Building2, Trash2 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
+import { useSettings } from '../../context/SettingsContext';
 import BrandMark from '../../components/common/BrandMark';
 import InfraDatePicker from '../../components/common/InfraDatePicker';
 import ValidationHint from '../../components/common/ValidationHint';
@@ -82,13 +83,199 @@ export function ClientProjectDetails() {
 }
 
 // ======== COMBINED GALLERY & DRAWINGS ========
+function getClientGalleryImages(item) {
+  if (!item) return [];
+  const list = Array.isArray(item.imageUrls) && item.imageUrls.length > 0
+    ? item.imageUrls
+    : (item.imageUrl ? [item.imageUrl] : []);
+  return list.filter(Boolean);
+}
+
+function ClientGalleryCard({ item, onOpen }) {
+  const images = getClientGalleryImages(item);
+  const [slideIdx, setSlideIdx] = useState(0);
+  const safeIdx = slideIdx < images.length ? slideIdx : 0;
+  const activeSrc = images[safeIdx] || '';
+
+  return (
+    <div
+      className="card"
+      style={{ padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}
+    >
+      <div
+        onClick={() => onOpen(item, safeIdx)}
+        style={{
+          height: 190,
+          background: '#111528',
+          position: 'relative',
+          cursor: 'pointer',
+          overflow: 'hidden',
+        }}
+      >
+        <img
+          src={activeSrc}
+          alt={item.title}
+          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+        />
+        <div style={{ position: 'absolute', top: 10, left: 10, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <span
+            className="badge badge-brick"
+            style={{ fontSize: '0.68rem' }}
+          >
+            {item.tag}
+          </span>
+          {images.length > 1 && (
+            <span
+              className="badge"
+              style={{
+                fontSize: '0.68rem',
+                background: 'rgba(13,16,32,0.82)',
+                color: '#fff',
+                border: '1px solid rgba(255,255,255,0.2)',
+              }}
+            >
+              {safeIdx + 1} / {images.length}
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); onOpen(item, safeIdx); }}
+          aria-label="Preview full image"
+          style={{
+            position: 'absolute', top: 10, right: 10,
+            width: 28, height: 28, borderRadius: 7,
+            background: 'rgba(17,21,40,0.78)', color: '#fff',
+            border: '1px solid rgba(255,255,255,0.2)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            cursor: 'pointer',
+          }}
+        >
+          <Maximize2 size={14} />
+        </button>
+
+        {images.length > 1 && (
+          <>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setSlideIdx((prev) => (prev - 1 + images.length) % images.length);
+              }}
+              aria-label="Previous photo"
+              style={{
+                position: 'absolute', left: 8, top: '50%', transform: 'translateY(-50%)',
+                width: 28, height: 28, borderRadius: '50%', border: 'none', cursor: 'pointer',
+                background: 'rgba(13,16,32,0.75)', color: '#fff',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+              }}
+            >
+              <ChevronLeft size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setSlideIdx((prev) => (prev + 1) % images.length);
+              }}
+              aria-label="Next photo"
+              style={{
+                position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)',
+                width: 28, height: 28, borderRadius: '50%', border: 'none', cursor: 'pointer',
+                background: 'rgba(13,16,32,0.75)', color: '#fff',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+              }}
+            >
+              <ChevronRight size={14} />
+            </button>
+          </>
+        )}
+      </div>
+
+      {images.length > 1 && (
+        <div style={{
+          display: 'flex',
+          gap: 6,
+          padding: '7px 12px',
+          background: 'rgba(15,20,40,0.45)',
+          borderBottom: '1px solid rgba(255,255,255,0.06)',
+          overflowX: 'auto',
+        }}>
+          {images.map((src, idx) => (
+            <button
+              key={`${item.id}-cthumb-${idx}`}
+              type="button"
+              onClick={() => setSlideIdx(idx)}
+              style={{
+                width: 40,
+                height: 28,
+                padding: 0,
+                borderRadius: 4,
+                overflow: 'hidden',
+                cursor: 'pointer',
+                flexShrink: 0,
+                border: idx === safeIdx ? '2px solid var(--col-gold, #fbbf24)' : '1px solid rgba(255,255,255,0.16)',
+                opacity: idx === safeIdx ? 1 : 0.72,
+              }}
+            >
+              <img src={src} alt={`${item.title} ${idx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
+        <div style={{ fontWeight: 800, fontSize: '0.94rem', color: 'var(--text-on-dark)', lineHeight: 1.3 }}>
+          {item.title}
+        </div>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {item.price && <span className="badge badge-green">{item.price}</span>}
+          {item.area && <span className="badge badge-blue">{item.area}</span>}
+        </div>
+
+        {item.description && (
+          <p style={{ fontSize: '0.79rem', color: 'var(--text-on-dark-muted)', margin: 0, lineHeight: 1.45 }}>
+            {item.description}
+          </p>
+        )}
+
+        {item.amenities && item.amenities !== '-' && (
+          <div style={{ fontSize: '0.75rem', color: 'var(--col-mortar-light)' }}>
+            <strong>Amenities:</strong> {item.amenities}
+          </div>
+        )}
+
+        <div style={{
+          marginTop: 'auto', paddingTop: 8, borderTop: '1px solid rgba(255,255,255,0.06)',
+          display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.74rem',
+          color: 'var(--text-on-dark-muted)',
+        }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <MapPin size={12} /> {item.project}
+          </span>
+          <button
+            type="button"
+            className="btn btn-sm btn-secondary"
+            style={{ padding: '4px 10px', fontSize: '0.72rem' }}
+            onClick={() => onOpen(item, safeIdx)}
+          >
+            View {images.length > 1 ? `(${images.length})` : ''}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function ClientGalleryAndDrawings() {
-  const { galleries } = useApp();
+  const { galleries, projects } = useApp();
   const { showToast } = useAuth();
   const [sectionTab, setSectionTab] = useState('all'); // 'all' | 'gallery' | 'drawings'
+  const [projectFilter, setProjectFilter] = useState('all');
   const [tagFilter, setTagFilter] = useState('all');
   const [selectedDrawing, setSelectedDrawing] = useState(null);
-  const [previewItem, setPreviewItem] = useState(null);
+  const [previewState, setPreviewState] = useState({ item: null, slideIdx: 0 });
 
   const DRAWINGS = [
     { id: 1, name: 'Architectural Floor Plan — Ground Floor', type: 'Architectural', version: 'Rev-3', date: '2024-08-10', code: 'ARC-01' },
@@ -99,8 +286,13 @@ export function ClientGalleryAndDrawings() {
     { id: 6, name: 'Elevation — North & South Façade', type: 'Architectural', version: 'Rev-3', date: '2024-09-01', code: 'ELV-06' },
   ];
 
-  const tags = ['all', ...new Set(galleries.map(p => p.tag).filter(Boolean))];
-  const filteredGallery = tagFilter === 'all' ? galleries : galleries.filter(p => p.tag === tagFilter);
+  const projectNames = ['all', ...new Set([...projects.map(pr => pr.name).filter(Boolean), ...galleries.map(p => p.project).filter(Boolean)])];
+  const projectFiltered = projectFilter === 'all' ? galleries : galleries.filter(p => p.project === projectFilter);
+  const tags = ['all', ...new Set(projectFiltered.map(p => p.tag).filter(Boolean))];
+  const activeTag = tags.includes(tagFilter) ? tagFilter : 'all';
+  const filteredGallery = activeTag === 'all' ? projectFiltered : projectFiltered.filter(p => p.tag === activeTag);
+  const previewImages = getClientGalleryImages(previewState.item);
+  const previewSafeIdx = previewState.slideIdx < previewImages.length ? previewState.slideIdx : 0;
 
   return (
     <div>
@@ -135,19 +327,34 @@ export function ClientGalleryAndDrawings() {
       {/* Project Gallery Section */}
       {(sectionTab === 'all' || sectionTab === 'gallery') && (
         <div style={{ marginBottom: 28 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
-            <div style={{ fontWeight: 800, fontSize: '0.96rem', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Image size={16} /> Project Gallery
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <div style={{ fontWeight: 800, fontSize: '0.96rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Image size={16} /> Project Gallery
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                <Building2 size={14} style={{ color: 'var(--text-on-dark-muted)' }} />
+                {projectNames.map(pName => (
+                  <button
+                    key={pName}
+                    type="button"
+                    className={`btn btn-sm ${projectFilter === pName ? 'btn-primary' : 'btn-secondary'}`}
+                    onClick={() => { setProjectFilter(pName); setTagFilter('all'); }}
+                  >
+                    {pName === 'all' ? `All Sites (${galleries.length})` : pName}
+                  </button>
+                ))}
+              </div>
             </div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               {tags.map(t => (
                 <button
                   key={t}
                   type="button"
-                  className={`btn btn-sm ${tagFilter === t ? 'btn-primary' : 'btn-secondary'}`}
+                  className={`btn btn-sm ${activeTag === t ? 'btn-primary' : 'btn-secondary'}`}
                   onClick={() => setTagFilter(t)}
                 >
-                  {t === 'all' ? `All (${galleries.length})` : t}
+                  {t === 'all' ? `All Views (${projectFiltered.length})` : t}
                 </button>
               ))}
             </div>
@@ -155,95 +362,16 @@ export function ClientGalleryAndDrawings() {
 
           {filteredGallery.length === 0 ? (
             <div className="card" style={{ textAlign: 'center', padding: 32, color: 'var(--text-on-dark-muted)' }}>
-              No images available in this category yet.
+              No images available in this project / view category yet.
             </div>
           ) : (
             <div className="card-grid card-grid-3">
               {filteredGallery.map(p => (
-                <div
+                <ClientGalleryCard
                   key={p.id}
-                  className="card"
-                  style={{ padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}
-                >
-                  <div
-                    onClick={() => setPreviewItem(p)}
-                    style={{
-                      height: 190,
-                      background: '#111528',
-                      position: 'relative',
-                      cursor: 'pointer',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    <img
-                      src={p.imageUrl}
-                      alt={p.title}
-                      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                    />
-                    <span
-                      className="badge badge-brick"
-                      style={{ position: 'absolute', top: 10, left: 10, fontSize: '0.68rem' }}
-                    >
-                      {p.tag}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={(e) => { e.stopPropagation(); setPreviewItem(p); }}
-                      aria-label="Preview full image"
-                      style={{
-                        position: 'absolute', top: 10, right: 10,
-                        width: 28, height: 28, borderRadius: 7,
-                        background: 'rgba(17,21,40,0.78)', color: '#fff',
-                        border: '1px solid rgba(255,255,255,0.2)',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <Maximize2 size={14} />
-                    </button>
-                  </div>
-
-                  <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
-                    <div style={{ fontWeight: 800, fontSize: '0.94rem', color: 'var(--text-on-dark)', lineHeight: 1.3 }}>
-                      {p.title}
-                    </div>
-
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                      {p.price && <span className="badge badge-green">{p.price}</span>}
-                      {p.area && <span className="badge badge-blue">{p.area}</span>}
-                    </div>
-
-                    {p.description && (
-                      <p style={{ fontSize: '0.79rem', color: 'var(--text-on-dark-muted)', margin: 0, lineHeight: 1.45 }}>
-                        {p.description}
-                      </p>
-                    )}
-
-                    {p.amenities && p.amenities !== '-' && (
-                      <div style={{ fontSize: '0.75rem', color: 'var(--col-mortar-light)' }}>
-                        <strong>Amenities:</strong> {p.amenities}
-                      </div>
-                    )}
-
-                    <div style={{
-                      marginTop: 'auto', paddingTop: 8, borderTop: '1px solid rgba(255,255,255,0.06)',
-                      display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.74rem',
-                      color: 'var(--text-on-dark-muted)',
-                    }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                        <MapPin size={12} /> {p.project}
-                      </span>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-secondary"
-                        style={{ padding: '4px 10px', fontSize: '0.72rem' }}
-                        onClick={() => setPreviewItem(p)}
-                      >
-                        View
-                      </button>
-                    </div>
-                  </div>
-                </div>
+                  item={p}
+                  onOpen={(item, idx) => setPreviewState({ item, slideIdx: idx || 0 })}
+                />
               ))}
             </div>
           )}
@@ -304,38 +432,105 @@ export function ClientGalleryAndDrawings() {
         </div>
       )}
 
-      {previewItem && (
-        <div className="modal-overlay" onClick={() => setPreviewItem(null)}>
+      {previewState.item && (
+        <div className="modal-overlay" onClick={() => setPreviewState({ item: null, slideIdx: 0 })}>
           <div className="modal-box" style={{ maxWidth: 820 }} onClick={e => e.stopPropagation()}>
             <div className="modal-header">
               <div className="modal-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Tag size={16} />
-                <span>{previewItem.title}</span>
+                <span>{previewState.item.title}</span>
+                {previewImages.length > 1 && (
+                  <span style={{ fontSize: '0.75rem', color: 'var(--text-on-dark-muted)', fontWeight: 500 }}>
+                    ({previewSafeIdx + 1} / {previewImages.length})
+                  </span>
+                )}
               </div>
-              <button className="btn-icon" onClick={() => setPreviewItem(null)} aria-label="Close"><X size={16} /></button>
+              <button className="btn-icon" onClick={() => setPreviewState({ item: null, slideIdx: 0 })} aria-label="Close"><X size={16} /></button>
             </div>
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div style={{ background: '#0e1120', borderRadius: 10, overflow: 'hidden', maxHeight: '55vh', display: 'flex', justifyContent: 'center' }}>
-                <img
-                  src={previewItem.imageUrl}
-                  alt={previewItem.title}
-                  style={{ maxWidth: '100%', maxHeight: '55vh', objectFit: 'contain' }}
-                />
+              <div style={{ position: 'relative', background: '#0e1120', borderRadius: 10, overflow: 'hidden', maxHeight: '55vh', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+                {previewImages[previewSafeIdx] && (
+                  <img
+                    src={previewImages[previewSafeIdx]}
+                    alt={previewState.item.title}
+                    style={{ maxWidth: '100%', maxHeight: '55vh', objectFit: 'contain' }}
+                  />
+                )}
+                {previewImages.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewState(prev => ({
+                        ...prev,
+                        slideIdx: (previewSafeIdx - 1 + previewImages.length) % previewImages.length,
+                      }))}
+                      aria-label="Previous photo"
+                      style={{
+                        position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)',
+                        width: 34, height: 34, borderRadius: '50%', border: 'none', cursor: 'pointer',
+                        background: 'rgba(13,16,32,0.82)', color: '#fff',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      }}
+                    >
+                      <ChevronLeft size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewState(prev => ({
+                        ...prev,
+                        slideIdx: (previewSafeIdx + 1) % previewImages.length,
+                      }))}
+                      aria-label="Next photo"
+                      style={{
+                        position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
+                        width: 34, height: 34, borderRadius: '50%', border: 'none', cursor: 'pointer',
+                        background: 'rgba(13,16,32,0.82)', color: '#fff',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      }}
+                    >
+                      <ChevronRight size={16} />
+                    </button>
+                  </>
+                )}
               </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                <span className="badge badge-brick">{previewItem.tag}</span>
-                {previewItem.price && <span className="badge badge-green">Price: {previewItem.price}</span>}
-                {previewItem.area && <span className="badge badge-blue">Area: {previewItem.area}</span>}
-                <span className="badge badge-grey">{previewItem.project}</span>
-              </div>
-              {previewItem.description && (
-                <div style={{ fontSize: '0.86rem', color: 'var(--text-on-dark)', lineHeight: 1.55 }}>
-                  {previewItem.description}
+              {previewImages.length > 1 && (
+                <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
+                  {previewImages.map((src, idx) => (
+                    <button
+                      key={`clb-${idx}`}
+                      type="button"
+                      onClick={() => setPreviewState(prev => ({ ...prev, slideIdx: idx }))}
+                      style={{
+                        width: 72,
+                        height: 50,
+                        padding: 0,
+                        borderRadius: 6,
+                        overflow: 'hidden',
+                        cursor: 'pointer',
+                        flexShrink: 0,
+                        border: idx === previewSafeIdx ? '2px solid var(--col-gold, #fbbf24)' : '1px solid rgba(255,255,255,0.18)',
+                        opacity: idx === previewSafeIdx ? 1 : 0.65,
+                      }}
+                    >
+                      <img src={src} alt={`Slide ${idx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                    </button>
+                  ))}
                 </div>
               )}
-              {previewItem.amenities && previewItem.amenities !== '-' && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                <span className="badge badge-brick">{previewState.item.tag}</span>
+                {previewState.item.price && <span className="badge badge-green">Price: {previewState.item.price}</span>}
+                {previewState.item.area && <span className="badge badge-blue">Area: {previewState.item.area}</span>}
+                <span className="badge badge-grey">{previewState.item.project}</span>
+              </div>
+              {previewState.item.description && (
+                <div style={{ fontSize: '0.86rem', color: 'var(--text-on-dark)', lineHeight: 1.55 }}>
+                  {previewState.item.description}
+                </div>
+              )}
+              {previewState.item.amenities && previewState.item.amenities !== '-' && (
                 <div style={{ fontSize: '0.82rem', color: 'var(--text-on-dark-muted)' }}>
-                  <strong style={{ color: 'var(--col-mortar-light)' }}>Amenities &amp; Highlights:</strong> {previewItem.amenities}
+                  <strong style={{ color: 'var(--col-mortar-light)' }}>Amenities &amp; Highlights:</strong> {previewState.item.amenities}
                 </div>
               )}
             </div>
@@ -459,13 +654,15 @@ export function ClientChatbot() {
 export function ClientEnquiry() {
   const { addEnquiry, enquiries, projectTypes } = useApp();
   const { user, showToast } = useAuth();
-  const activeTypeNames = (projectTypes || []).filter(t => t.isActive !== false).map(t => t.name);
-  const enquiryTypeOptions = activeTypeNames.length > 0 ? activeTypeNames : ['Residential', 'Commercial', 'Industrial', 'Infrastructure'];
+  const activeTypeNames = (projectTypes || []).filter(t => t.isActive !== false).map(t => t.name).filter(Boolean);
+  const enquiryTypeOptions = (projectTypes && projectTypes.length > 0)
+    ? activeTypeNames
+    : ['Residential', 'Commercial', 'Industrial', 'Infrastructure'];
   const [form, setForm] = useState({
     name: user?.name || '',
     email: user?.email || '',
     phone: '',
-    type: 'Residential',
+    type: enquiryTypeOptions[0] || '',
     budget: '',
     msg: '',
   });
@@ -598,7 +795,17 @@ export function ClientEnquiry() {
                 <div key={enq.id} style={{ padding: '10px 12px', borderRadius: 10, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                     <strong style={{ fontSize: '0.86rem' }}>{enq.type}</strong>
-                    <span className={`badge ${enq.status === 'Contacted' ? 'badge-green' : enq.status === 'Closed' ? 'badge-grey' : 'badge-blue'}`}>{enq.status}</span>
+                    <span className={`badge ${
+                      enq.status === 'Contacted'
+                        ? 'badge-green'
+                        : enq.status === 'Seen'
+                          ? 'badge-yellow'
+                          : enq.status === 'Resent'
+                            ? 'badge-brick'
+                            : enq.status === 'Closed'
+                              ? 'badge-grey'
+                              : 'badge-blue'
+                    }`}>{enq.status}</span>
                   </div>
                   <div style={{ fontSize: '0.78rem', color: 'var(--text-on-dark-muted)', marginBottom: 4 }}>{enq.date}{enq.budget ? ` • Budget: ₹${enq.budget}` : ''}</div>
                   <div style={{ fontSize: '0.8rem', color: 'var(--text-on-dark)' }}>{enq.msg}</div>
@@ -612,32 +819,126 @@ export function ClientEnquiry() {
   );
 }
 
-// ======== BOOK APPOINTMENT ========
+// ======== BOOK APPOINTMENT & SLOTS (MIRRORS ADMIN SYSTEM) ========
 export function BookAppointment() {
-  const { addAppointment, appointments, projects } = useApp();
+  const {
+    addAppointment,
+    deleteAppointment,
+    appointments,
+    slots,
+    addSlot,
+    deleteSlot,
+    projects,
+  } = useApp();
   const { user, showToast } = useAuth();
-  const AVAILABLE_SLOTS = ['9:00 AM', '10:00 AM', '11:00 AM', '2:00 PM', '3:00 PM', '4:00 PM'];
+  const { settings } = useSettings();
+  const requireApproval = settings?.workflows?.requireAppointmentApproval !== false;
+  const allowCustomSlots = settings?.workflows?.allowClientCustomSlotRequests !== false;
+  const AVAILABLE_TIMES = ['09:00 AM', '10:00 AM', '11:00 AM', '02:00 PM', '03:00 PM', '04:00 PM'];
   const defaultProject = projects[0]?.name || 'Skyline Tower Phase-1';
-  const [form, setForm] = useState({ date: '', time: '10:00 AM', type: 'Site Visit', project: defaultProject, notes: '' });
-  const [booked, setBooked] = useState(false);
+  const [bookingMode, setBookingMode] = useState('appointment'); // 'appointment' | 'slot'
+  const effectiveBookingMode = allowCustomSlots ? bookingMode : 'appointment';
+  const [form, setForm] = useState({ date: '', time: '10:00 AM', slotId: '', type: 'Site Visit', project: defaultProject, notes: '' });
+  const [slotForm, setSlotForm] = useState({ date: '', timeFrom: '10:00', timeTo: '11:00', capacity: 2, type: 'Site Visit', project: defaultProject, notes: '' });
+  const [bookedInfo, setBookedInfo] = useState(null);
 
-  const myAppointments = appointments.filter(
-    a => !user?.name || a.name === user.name || a.name === 'Client'
-  );
+  const clientEmailLower = String(user?.email || '').trim().toLowerCase();
+  const isMine = (nameVal, emailVal) => {
+    if (clientEmailLower && emailVal && String(emailVal).trim().toLowerCase() === clientEmailLower) return true;
+    if (user?.name && nameVal && nameVal === user.name) return true;
+    return !user?.name && nameVal === 'Client';
+  };
 
-  function handleSubmit(e) {
+  const myAppointments = appointments.filter(a => isMine(a.name, a.email));
+  const mySlotRequests = slots.filter(s => isMine(s.requestedBy, s.requestedEmail));
+
+  // Count non-rejected bookings against each approved open slot
+  const slotBookedCounts = {};
+  appointments.forEach(a => {
+    if (!a.slotId || a.status === 'Rejected' || a.status === 'Cancelled') return;
+    slotBookedCounts[a.slotId] = (slotBookedCounts[a.slotId] || 0) + 1;
+  });
+
+  const openApprovedSlots = slots.filter(s => (s.status === 'Approved' || s.status === 'Confirmed' || !s.status));
+
+  function handlePickOpenSlot(slot) {
+    const windowStr = `${slot.timeFrom} - ${slot.timeTo}`;
+    setForm(f => ({
+      ...f,
+      slotId: String(slot.id),
+      date: slot.date || f.date,
+      time: windowStr,
+      type: slot.type || f.type,
+      project: slot.project && slot.project !== 'General' ? slot.project : f.project,
+    }));
+  }
+
+  async function handleSubmitAppointment(e) {
     e.preventDefault();
-    if (!form.time) {
-      showToast('Please select a preferred time slot', 'error');
+    if (!form.date || !form.time) {
+      showToast('Please select a preferred date and time slot', 'error');
       return;
     }
-    addAppointment({
+    const bookingStatus = requireApproval ? 'Pending' : 'Approved';
+    await addAppointment({
       name: user?.name || 'Client',
-      ...form,
+      email: user?.email || '',
+      slotId: form.slotId ? Number(form.slotId) : null,
+      date: form.date,
+      time: form.time,
+      type: form.type,
       project: form.project || defaultProject,
+      notes: form.notes,
+      status: bookingStatus,
     });
-    setBooked(true);
-    showToast(`Appointment booked for ${form.date} at ${form.time}!`, 'success');
+    setBookedInfo({
+      kind: 'Appointment',
+      title: `${form.type} for ${form.project || defaultProject}`,
+      when: `${form.date} at ${form.time}`,
+      status: bookingStatus,
+    });
+    showToast(
+      `Appointment ${requireApproval ? 'submitted (Pending Admin Approval)' : 'confirmed'} for ${form.date} at ${form.time}`,
+      'success'
+    );
+  }
+
+  async function handleSubmitSlotRequest(e) {
+    e.preventDefault();
+    if (!slotForm.date || !slotForm.timeFrom || !slotForm.timeTo) {
+      showToast('Please select a date, start time, and end time', 'error');
+      return;
+    }
+    if (slotForm.timeTo <= slotForm.timeFrom) {
+      showToast('End time must be after start time', 'error');
+      return;
+    }
+    await addSlot({
+      date: slotForm.date,
+      timeFrom: slotForm.timeFrom,
+      timeTo: slotForm.timeTo,
+      capacity: Math.max(1, Number(slotForm.capacity) || 1),
+      type: slotForm.type,
+      project: slotForm.project || defaultProject,
+      requestedBy: user?.name || 'Client',
+      requestedEmail: user?.email || '',
+      notes: slotForm.notes,
+      status: 'Pending',
+    });
+    setBookedInfo({
+      kind: 'Slot Request',
+      title: `${slotForm.type} Slot (${slotForm.project})`,
+      when: `${slotForm.date} • ${slotForm.timeFrom} - ${slotForm.timeTo}`,
+    });
+    showToast('Slot booking request submitted in Pending state for Admin approval!', 'success');
+  }
+
+  function statusBadge(status) {
+    if (status === 'Approved' || status === 'Confirmed') return 'badge-green';
+    if (status === 'Completed') return 'badge-blue';
+    if (status === 'Rejected') return 'badge-brick';
+    if (status === 'Cancelled') return 'badge-grey';
+    return 'badge-yellow';
   }
 
   return (
@@ -645,22 +946,109 @@ export function BookAppointment() {
       <div className="page-header">
         <div>
           <div className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <BrandMark name="Book Appointment" icon={Calendar} variant="peach" size={30} radius={9} />
-            <span>Book Appointment</span>
+            <BrandMark name="Appointments & Slots" icon={Calendar} variant="peach" size={30} radius={9} />
+            <span>Appointments &amp; Slot Booking</span>
           </div>
-          <div className="page-subtitle">Schedule a site visit or consultation with Admin &amp; Project Manager</div>
+          <div className="page-subtitle">
+            Book open admin-approved time slots, request custom slots or appointments (submitted in Pending state for Admin approval), and track approvals
+          </div>
         </div>
       </div>
 
+      {/* Mode Switcher */}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
+        <button
+          type="button"
+          className={`btn btn-sm ${bookingMode === 'appointment' ? 'btn-primary' : 'btn-secondary'}`}
+          onClick={() => { setBookingMode('appointment'); setBookedInfo(null); }}
+        >
+          <Calendar size={14} /> Book Appointment / Open Slot
+        </button>
+        {allowCustomSlots && (
+          <button
+            type="button"
+            className={`btn btn-sm ${effectiveBookingMode === 'slot' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => { setBookingMode('slot'); setBookedInfo(null); }}
+          >
+            <Clock size={14} /> Request Custom Time Slot
+          </button>
+        )}
+      </div>
+
       <div className="card-grid card-grid-2" style={{ alignItems: 'start' }}>
-        {!booked ? (
+        {bookedInfo ? (
+          <div className="card" style={{ textAlign: 'center', padding: 36 }}>
+            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 14, color: 'var(--col-green)' }}>
+              <CheckCircle2 size={42} />
+            </div>
+            <div style={{ fontWeight: 800, fontSize: '1.1rem', marginBottom: 8 }}>{bookedInfo.kind} Submitted!</div>
+            <div style={{ color: 'var(--text-on-dark-muted)', fontSize: '0.85rem', lineHeight: 1.6, marginBottom: 16 }}>
+              <strong>{bookedInfo.title}</strong><br />
+              Scheduled for <strong>{bookedInfo.when}</strong>.<br />
+              <span className={`badge ${bookedInfo.status === 'Approved' ? 'badge-green' : 'badge-yellow'}`} style={{ marginTop: 8, display: 'inline-block' }}>
+                {bookedInfo.status === 'Approved' ? 'Approved' : 'Pending Admin Approval'}
+              </span>
+            </div>
+            <button type="button" className="btn btn-secondary" onClick={() => setBookedInfo(null)}>Book Another</button>
+          </div>
+        ) : effectiveBookingMode === 'appointment' ? (
           <div className="card">
-            <form onSubmit={handleSubmit}>
+            {openApprovedSlots.length > 0 && (
+              <div style={{ marginBottom: 16 }}>
+                <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-on-dark-muted)', marginBottom: 8 }}>
+                  Available Admin-Approved Slots (Click to Select)
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 175, overflowY: 'auto' }}>
+                  {openApprovedSlots.map(s => {
+                    const bookedCount = slotBookedCounts[s.id] || 0;
+                    const cap = Math.max(1, Number(s.capacity) || 1);
+                    const seatsLeft = Math.max(0, cap - bookedCount);
+                    const isPicked = String(form.slotId) === String(s.id);
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        disabled={seatsLeft === 0}
+                        onClick={() => handlePickOpenSlot(s)}
+                        style={{
+                          textAlign: 'left',
+                          padding: '8px 12px',
+                          borderRadius: 8,
+                          cursor: seatsLeft === 0 ? 'not-allowed' : 'pointer',
+                          background: isPicked ? 'rgba(37,116,169,0.22)' : 'rgba(255,255,255,0.03)',
+                          border: `1px solid ${isPicked ? 'rgba(93,173,226,0.6)' : 'rgba(255,255,255,0.08)'}`,
+                          color: 'var(--text-on-dark)',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 8,
+                          opacity: seatsLeft === 0 ? 0.55 : 1,
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontWeight: 700, fontSize: '0.82rem' }}>
+                            {s.date} &middot; {s.timeFrom} – {s.timeTo}
+                          </div>
+                          <div style={{ fontSize: '0.73rem', color: 'var(--text-on-dark-muted)' }}>
+                            {s.type} &middot; {s.project || 'General'}
+                          </div>
+                        </div>
+                        <span className={`badge ${seatsLeft > 0 ? 'badge-green' : 'badge-grey'}`} style={{ fontSize: '0.68rem' }}>
+                          {seatsLeft > 0 ? `${seatsLeft} / ${cap} Left` : 'Full'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmitAppointment}>
               <div className="form-row form-row-2">
                 <div className="form-group">
                   <label className="form-label">Appointment Type</label>
                   <select className="form-control" value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value }))}>
-                    {['Site Visit', 'Consultation', 'Project Review', 'Contract Discussion'].map(t => <option key={t}>{t}</option>)}
+                    {['Site Visit', 'Consultation', 'Project Review', 'Contract Signing', 'Meeting'].map(t => <option key={t}>{t}</option>)}
                   </select>
                 </div>
                 <div className="form-group">
@@ -681,10 +1069,15 @@ export function BookAppointment() {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Preferred Time Slot *</label>
+                <label className="form-label">Preferred Time *</label>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
-                  {AVAILABLE_SLOTS.map(slot => (
-                    <button key={slot} type="button" className={`btn btn-sm ${form.time === slot ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setForm(f => ({ ...f, time: slot }))}>
+                  {AVAILABLE_TIMES.map(slot => (
+                    <button
+                      key={slot}
+                      type="button"
+                      className={`btn btn-sm ${form.time === slot ? 'btn-primary' : 'btn-secondary'}`}
+                      onClick={() => setForm(f => ({ ...f, time: slot, slotId: '' }))}
+                    >
                       {slot}
                     </button>
                   ))}
@@ -692,50 +1085,189 @@ export function BookAppointment() {
               </div>
               <div className="form-group">
                 <label className="form-label">Notes (optional)</label>
-                <textarea className="form-control" value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} placeholder="Any specific questions or requirements..." />
+                <textarea className="form-control" rows={2} value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} placeholder="Any specific questions or requirements..." />
               </div>
-              <button type="submit" className="btn btn-primary btn-lg" style={{ width: '100%' }}>Book Appointment</button>
+              <button type="submit" className="btn btn-primary btn-lg" style={{ width: '100%' }}>
+                Submit Appointment (Pending Approval)
+              </button>
             </form>
           </div>
         ) : (
-          <div className="card" style={{ textAlign: 'center', padding: 36 }}>
-            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 14, color: 'var(--col-green)' }}>
-              <CheckCircle2 size={42} />
-            </div>
-            <div style={{ fontWeight: 800, fontSize: '1.1rem', marginBottom: 8 }}>Appointment Booked!</div>
-            <div style={{ color: 'var(--text-on-dark-muted)', fontSize: '0.85rem', lineHeight: 1.6, marginBottom: 16 }}>
-              {form.type} for <strong>{form.project}</strong> on <strong>{form.date}</strong> at <strong>{form.time}</strong>.<br />
-              Visible immediately to Admin &amp; Project Manager.
-            </div>
-            <button className="btn btn-secondary" onClick={() => setBooked(false)}>Book Another</button>
+          <div className="card">
+            <div className="card-title" style={{ marginBottom: 10 }}>Request Custom Time Slot</div>
+            <p style={{ fontSize: '0.8rem', color: 'var(--text-on-dark-muted)', marginTop: 0, marginBottom: 14 }}>
+              Propose a custom site visit or consultation window. Your request will remain in <strong>Pending</strong> state until accepted by Admin.
+            </p>
+            <form onSubmit={handleSubmitSlotRequest}>
+              <div className="form-row form-row-2">
+                <div className="form-group">
+                  <label className="form-label">Slot Type *</label>
+                  <select className="form-control" value={slotForm.type} onChange={e => setSlotForm(f => ({ ...f, type: e.target.value }))}>
+                    {['Site Visit', 'Consultation', 'Meeting', 'Project Review', 'Contract Signing'].map(t => <option key={t}>{t}</option>)}
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Project *</label>
+                  <select className="form-control" value={slotForm.project} onChange={e => setSlotForm(f => ({ ...f, project: e.target.value }))}>
+                    {projects.map(p => <option key={p.id} value={p.name}>{p.name}</option>)}
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Preferred Date *</label>
+                  <InfraDatePicker
+                    value={slotForm.date}
+                    minDate={new Date().toISOString().split('T')[0]}
+                    onChange={(iso) => setSlotForm(f => ({ ...f, date: iso }))}
+                    ariaLabel="Slot Request Date"
+                    required
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Visitors / Seats *</label>
+                  <input
+                    className="form-control"
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={slotForm.capacity}
+                    onChange={e => setSlotForm(f => ({ ...f, capacity: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Start Time *</label>
+                  <input
+                    className="form-control"
+                    type="time"
+                    value={slotForm.timeFrom}
+                    onChange={e => setSlotForm(f => ({ ...f, timeFrom: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">End Time *</label>
+                  <input
+                    className="form-control"
+                    type="time"
+                    value={slotForm.timeTo}
+                    onChange={e => setSlotForm(f => ({ ...f, timeTo: e.target.value }))}
+                    required
+                  />
+                </div>
+              </div>
+              <div className="form-group">
+                <label className="form-label">Agenda / Notes (optional)</label>
+                <textarea
+                  className="form-control"
+                  rows={2}
+                  value={slotForm.notes}
+                  onChange={e => setSlotForm(f => ({ ...f, notes: e.target.value }))}
+                  placeholder="Purpose of custom time slot..."
+                />
+              </div>
+              <button type="submit" className="btn btn-primary btn-lg" style={{ width: '100%' }}>
+                Submit Slot Request (Pending Approval)
+              </button>
+            </form>
           </div>
         )}
 
-        <div className="card">
-          <div className="card-title" style={{ marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Clock size={16} />
-            <span>Scheduled Appointments ({myAppointments.length})</span>
-          </div>
-          {myAppointments.length === 0 ? (
-            <div style={{ color: 'var(--text-on-dark-muted)', fontSize: '0.84rem' }}>No appointments scheduled yet.</div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {myAppointments.map(a => (
-                <div key={a.id} style={{ padding: '10px 12px', borderRadius: 10, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                    <strong style={{ fontSize: '0.86rem' }}>{a.type}</strong>
-                    <span className={`badge ${a.status === 'Confirmed' ? 'badge-green' : a.status === 'Completed' ? 'badge-blue' : 'badge-yellow'}`}>{a.status}</span>
-                  </div>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--col-mortar-light)', fontWeight: 600 }}>
-                    {a.date} at {a.time}
-                  </div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-on-dark-muted)', marginTop: 2 }}>
-                    {a.project}
-                  </div>
-                </div>
-              ))}
+        {/* Right Side: Live Mirrored Approval Status for Appointments & Slot Requests */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="card">
+            <div className="card-title" style={{ marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Calendar size={16} />
+              <span>My Appointment Bookings ({myAppointments.length})</span>
             </div>
-          )}
+            {myAppointments.length === 0 ? (
+              <div style={{ color: 'var(--text-on-dark-muted)', fontSize: '0.84rem' }}>No appointments booked yet.</div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {myAppointments.map(a => (
+                  <div key={a.id} style={{ padding: '10px 12px', borderRadius: 10, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                      <strong style={{ fontSize: '0.86rem' }}>{a.type}</strong>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span className={`badge ${statusBadge(a.status)}`}>
+                          {a.status === 'Confirmed' ? 'Approved' : a.status}
+                        </span>
+                        {a.status === 'Pending' && (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-danger"
+                            style={{ padding: '2px 7px', fontSize: '0.68rem' }}
+                            onClick={() => {
+                              deleteAppointment(a.id);
+                              showToast('Cancelled pending appointment request', 'info');
+                            }}
+                            title="Cancel Pending Request"
+                          >
+                            <Trash2 size={11} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--col-mortar-light)', fontWeight: 600 }}>
+                      {a.date} at {a.time}
+                    </div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-on-dark-muted)', marginTop: 2 }}>
+                      {a.project}
+                    </div>
+                    {a.decisionNote && (
+                      <div style={{ fontSize: '0.74rem', color: '#fbbf24', marginTop: 4 }}>
+                        Admin Note: {a.decisionNote}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="card">
+            <div className="card-title" style={{ marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Clock size={16} />
+              <span>My Slot Requests ({mySlotRequests.length})</span>
+            </div>
+            {mySlotRequests.length === 0 ? (
+              <div style={{ color: 'var(--text-on-dark-muted)', fontSize: '0.84rem' }}>
+                No custom slot requests submitted yet. Use &ldquo;Request Custom Time Slot&rdquo; if none of the open slots match your schedule.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {mySlotRequests.map(s => (
+                  <div key={s.id} style={{ padding: '10px 12px', borderRadius: 10, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                      <strong style={{ fontSize: '0.86rem' }}>{s.type} Slot</strong>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span className={`badge ${statusBadge(s.status)}`}>{s.status}</span>
+                        {s.status === 'Pending' && (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-danger"
+                            style={{ padding: '2px 7px', fontSize: '0.68rem' }}
+                            onClick={() => {
+                              deleteSlot(s.id);
+                              showToast('Cancelled pending slot request', 'info');
+                            }}
+                            title="Cancel Pending Slot"
+                          >
+                            <Trash2 size={11} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--col-mortar-light)', fontWeight: 600 }}>
+                      {s.date} &middot; {s.timeFrom} – {s.timeTo} (Seats: {s.capacity})
+                    </div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-on-dark-muted)', marginTop: 2 }}>
+                      {s.project || 'General'}{s.notes ? ` • ${s.notes}` : ''}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

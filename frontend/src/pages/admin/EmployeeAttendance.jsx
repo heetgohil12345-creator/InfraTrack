@@ -2,8 +2,13 @@ import { useState } from 'react';
 import { Calendar, CheckCircle2, Clock, UserCheck, Plus, Search, X, History } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
+import { useSettings } from '../../context/SettingsContext';
 import { ROLE_LABELS } from '../../data/mockData';
 import InfraDatePicker from '../../components/common/InfraDatePicker';
+
+function createAuditId(offset = 0) {
+  return Date.now() + offset + Math.random();
+}
 
 const STAFF_ATT_KEY = 'infratrack_staff_attendance_v1';
 const STAFF_ATT_HISTORY_KEY = 'infratrack_staff_attendance_history_v1';
@@ -52,6 +57,8 @@ function saveAttendanceHistory(list) {
 export default function EmployeeAttendance() {
   const { users } = useApp();
   const { user, showToast } = useAuth();
+  const { settings } = useSettings();
+  const defaultCheckIn = settings?.workflows?.attendanceDefaultCheckIn || '09:00 AM';
   const staffList = users.filter(u => u.role !== 'client');
 
   const todayStr = new Date().toISOString().split('T')[0];
@@ -66,14 +73,14 @@ export default function EmployeeAttendance() {
     userId: staffList[0]?.id || '',
     date: todayStr,
     status: 'Present',
-    checkIn: '09:00 AM',
+    checkIn: defaultCheckIn,
     remarks: '',
   });
 
   const dayMap = recordsByDate[selectedDate] || {};
 
   function getRecord(userId) {
-    return dayMap[String(userId)] || { status: 'Present', checkIn: '09:00 AM', remarks: '' };
+    return dayMap[String(userId)] || { status: 'Present', checkIn: defaultCheckIn, remarks: '' };
   }
 
   function appendHistory(entries) {
@@ -87,7 +94,7 @@ export default function EmployeeAttendance() {
 
   function updateEmployeeStatus(userId, status, checkInOverride, remarksOverride) {
     const existing = getRecord(userId);
-    const checkIn = checkInOverride !== undefined ? checkInOverride : (status === 'Absent' ? '-' : existing.checkIn || '09:00 AM');
+    const checkIn = checkInOverride !== undefined ? checkInOverride : (status === 'Absent' ? '-' : existing.checkIn || defaultCheckIn);
     const remarks = remarksOverride !== undefined ? remarksOverride : existing.remarks || '';
     const nextDay = {
       ...dayMap,
@@ -99,7 +106,7 @@ export default function EmployeeAttendance() {
 
     const emp = staffList.find(u => String(u.id) === String(userId));
     appendHistory({
-      id: Date.now() + Math.random(),
+      id: createAuditId(),
       action: 'Updated',
       employeeName: emp?.name || `Staff #${userId}`,
       role: emp?.role || 'staff',
@@ -118,16 +125,16 @@ export default function EmployeeAttendance() {
     const nowIso = new Date().toISOString();
     const logEntries = [];
     staffList.forEach((u, idx) => {
-      nextDay[String(u.id)] = { status: 'Present', checkIn: '09:00 AM', remarks: '' };
+      nextDay[String(u.id)] = { status: 'Present', checkIn: defaultCheckIn, remarks: '' };
       logEntries.push({
-        id: Date.now() + idx + Math.random(),
+        id: createAuditId(idx),
         action: 'Bulk Marked',
         employeeName: u.name,
         role: u.role,
         roleLabel: u.roleLabel || '',
         date: selectedDate,
         status: 'Present',
-        checkIn: '09:00 AM',
+        checkIn: defaultCheckIn,
         remarks: 'Mark All Present',
         performedBy: user?.name || 'Admin',
         timestamp: nowIso,
@@ -148,7 +155,7 @@ export default function EmployeeAttendance() {
       return;
     }
     const targetDate = addForm.date || selectedDate;
-    const checkIn = addForm.status === 'Absent' ? '-' : (addForm.checkIn || '09:00 AM');
+    const checkIn = addForm.status === 'Absent' ? '-' : (addForm.checkIn || defaultCheckIn);
     const remarks = addForm.remarks.trim();
     const existingDateMap = recordsByDate[targetDate] || {};
     const next = {
@@ -165,7 +172,7 @@ export default function EmployeeAttendance() {
     setRecordsByDate(next);
     saveStaffAttendance(next);
     appendHistory({
-      id: Date.now(),
+      id: createAuditId(),
       action: 'Added',
       employeeName: targetUser.name,
       role: targetUser.role,
@@ -236,7 +243,7 @@ export default function EmployeeAttendance() {
                 userId: staffList[0]?.id || '',
                 date: selectedDate,
                 status: 'Present',
-                checkIn: '09:00 AM',
+                checkIn: defaultCheckIn,
                 remarks: '',
               });
               setShowAddModal(true);

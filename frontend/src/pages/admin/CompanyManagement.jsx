@@ -22,7 +22,8 @@ import {
 } from '../../utils/sanitize';
 import BrandMark from '../../components/common/BrandMark';
 import ValidationHint from '../../components/common/ValidationHint';
-import { getActiveBranchNames } from '../../utils/locations';
+import UnifiedLocationFilter from '../../components/common/UnifiedLocationFilter';
+import { getUnifiedLocationHierarchy } from '../../utils/locations';
 
 const DEFAULT_BRANCH_TYPES = ['Headquarters', 'Branch Office', 'Site Office'];
 const CUSTOM_BRANCH_TYPES_KEY = 'infratrack_custom_branch_types_v1';
@@ -59,7 +60,7 @@ const EMPTY_ALERT = { title: '', description: '', category: '', serviceType: '',
 
 export default function CompanyManagement() {
   const {
-    users, customRoles,
+    users, customRoles, projects,
     companies, addCompany, updateCompany, deleteCompany,
     branches, addBranch, updateBranch, deleteBranch,
     vendors, addVendor, updateVendor, deleteVendor,
@@ -86,7 +87,7 @@ export default function CompanyManagement() {
   const [form, setForm] = useState({});
 
   const pmUsers = users.filter(u => u.role === 'pm');
-  const activeBranchLocations = getActiveBranchNames(branches);
+  const { allOptions: unifiedLocations } = getUnifiedLocationHierarchy(branches, projects);
 
   const branchTypeOptions = [...new Set([
     ...DEFAULT_BRANCH_TYPES,
@@ -276,7 +277,7 @@ export default function CompanyManagement() {
     });
     else if (entity === 'vendor') setForm({
       ...EMPTY_VENDOR,
-      site: activeBranchLocations[0] || '',
+      site: unifiedLocations[0] || '',
     });
     else if (entity === 'alert') setForm(EMPTY_ALERT);
     setModal({ entity, mode: 'add', item: null });
@@ -1064,25 +1065,14 @@ export default function CompanyManagement() {
                       </div>
                       <div className="form-group">
                         <label className="form-label">Site Location *</label>
-                        <select
-                          className="form-control"
-                          value={form.site || ''}
-                          onChange={e => setForm(f => ({ ...f, site: e.target.value }))}
+                        <UnifiedLocationFilter
+                          includeAllOption={false}
                           required
-                        >
-                          {activeBranchLocations.length === 0 ? (
-                            <option value="">No active sub-branches configured</option>
-                          ) : (
-                            <>
-                              {!activeBranchLocations.includes(form.site) && (
-                                <option value="">Select active sub-branch...</option>
-                              )}
-                              {activeBranchLocations.map(loc => (
-                                <option key={loc} value={loc}>{loc}</option>
-                              ))}
-                            </>
-                          )}
-                        </select>
+                          value={form.site || ''}
+                          onChange={val => setForm(f => ({ ...f, site: val }))}
+                          ariaLabel="Vendor Site Location"
+                          style={{ width: '100%' }}
+                        />
                       </div>
                       <div className="form-group">
                         <label className="form-label">Active Status *</label>

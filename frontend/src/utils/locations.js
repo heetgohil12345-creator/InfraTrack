@@ -40,13 +40,25 @@ export function getActiveProjectNames(projects) {
 }
 
 /**
+ * Extracts all active and historical project names from Project Management records.
+ */
+export function getAllProjectNames(projects) {
+  if (!Array.isArray(projects)) return [];
+  return mergeLocationOptions(
+    projects
+      .filter(p => p?.name)
+      .map(p => p.name)
+  );
+}
+
+/**
  * Consolidated unified location hierarchy combining active company sub-branches
- * and active project names.
+ * and all active or historical project names.
  */
 export function getUnifiedLocationHierarchy(branches, projects) {
   const branchOptions = getActiveBranchNames(branches);
   const branchLower = new Set(branchOptions.map(b => b.toLowerCase()));
-  const projectOptions = getActiveProjectNames(projects).filter(
+  const projectOptions = getAllProjectNames(projects).filter(
     name => !branchLower.has(name.toLowerCase())
   );
   return {
@@ -102,8 +114,8 @@ export function matchesBranchLocation(candidateText, selectedLocation, branches 
 }
 
 /**
- * Unified matcher across both Company Sub-Branches and Active Projects.
- * - When selecting an Active Project: matches records explicitly linked to that project OR
+ * Unified matcher across both Company Sub-Branches and All Active/Historical Projects.
+ * - When selecting a Project: matches records explicitly linked to that project OR
  *   location records belonging to that project's site (unless linked to a different project).
  * - When selecting a Company Sub-Branch: matches branch/city/physical locations OR records
  *   assigned to a project situated at that sub-branch.
@@ -122,11 +134,8 @@ export function matchesUnifiedLocation(
   const expProj = String(explicitProjectName || '').trim();
   const expProjLower = expProj.toLowerCase();
 
-  const activeProjects = (projects || []).filter(
-    p => p?.name && String(p.status || '').toLowerCase() === 'active'
-  );
-  const selectedProject = activeProjects.find(
-    p => String(p.name).trim().toLowerCase() === selectedLower
+  const selectedProject = (projects || []).find(
+    p => p?.name && String(p.name).trim().toLowerCase() === selectedLower
   );
 
   // Selected filter is an Active Project

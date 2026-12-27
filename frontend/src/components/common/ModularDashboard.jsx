@@ -24,6 +24,7 @@ export function ExecutiveFilterBar({
   locationValue,
   onLocationChange,
   locations = [],
+  locationGroups = null,
   locationLabel = 'Location Filter',
   canAddLocation = false,
   onAddLocation,
@@ -35,6 +36,8 @@ export function ExecutiveFilterBar({
 }) {
   const [addingLocation, setAddingLocation] = useState(false);
   const [newLocation, setNewLocation] = useState('');
+  const hasGroupedLocations = Array.isArray(locationGroups) && locationGroups.some(g => g.options?.length > 0);
+  const hasLocations = locations.length > 0 || hasGroupedLocations;
 
   function handleSaveLocation() {
     if (!onAddLocation) return;
@@ -67,7 +70,7 @@ export function ExecutiveFilterBar({
       )}
 
       <div className="reports-controls-row">
-        {locations.length > 0 && onLocationChange && (
+        {hasLocations && onLocationChange && (
           <div className="form-group" style={{ marginBottom: 0, minWidth: 220, flex: '0 1 260px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 8 }}>
               <label className="form-label" style={{ marginBottom: 0, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
@@ -94,9 +97,19 @@ export function ExecutiveFilterBar({
               style={{ height: 40 }}
             >
               <option value="all">All Locations</option>
-              {locations.map(loc => (
-                <option key={loc} value={loc}>{loc}</option>
-              ))}
+              {hasGroupedLocations
+                ? locationGroups.map(grp => (
+                    grp.options?.length > 0 && (
+                      <optgroup key={grp.label} label={grp.label}>
+                        {grp.options.map(loc => (
+                          <option key={`${grp.label}-${loc}`} value={loc}>{loc}</option>
+                        ))}
+                      </optgroup>
+                    )
+                  ))
+                : locations.map(loc => (
+                    <option key={loc} value={loc}>{loc}</option>
+                  ))}
             </select>
           </div>
         )}

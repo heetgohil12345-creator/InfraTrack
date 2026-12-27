@@ -3111,3 +3111,116 @@ textarea:focus-visible,
 :root[data-theme="glass-light"] .master-detail-value {
   color: #0f172a;
 }
+
+/* === SEARCHABLE DROPDOWN COMBO LISTBOX === */
+.combo-listbox {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  margin-top: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+  z-index: 45;
+  border-radius: 10px;
+  background: var(--col-canvas, #181A2F);
+  border: 1px solid rgba(253, 164, 129, 0.35);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.48);
+}
+
+.combo-option {
+  width: 100%;
+  text-align: left;
+  padding: 8px 12px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  color: var(--text-on-dark);
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.82rem;
+}
+
+.combo-option:hover,
+.combo-option.is-selected {
+  background: rgba(253, 164, 129, 0.14);
+}
+
+.combo-option-meta {
+  font-size: 0.72rem;
+  color: var(--text-on-dark-muted);
+  font-family: var(--font-mono);
+  flex-shrink: 0;
+}
+
+.combo-option-create {
+  width: 100%;
+  text-align: left;
+  padding: 9px 12px;
+  background: rgba(253, 164, 129, 0.1);
+  border: none;
+  color: var(--col-mortar);
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 0.78rem;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.combo-option-create:hover {
+  background: rgba(253, 164, 129, 0.18);
+}
+
+:root[data-theme="white-yellow"] .combo-listbox {
+  background: #FFFFFF;
+  border: 1.5px solid #EAB308;
+  box-shadow: 0 12px 26px rgba(202, 138, 4, 0.22);
+}
+
+:root[data-theme="white-yellow"] .combo-option {
+  color: #000000;
+  border-bottom-color: rgba(234, 179, 8, 0.22);
+}
+
+:root[data-theme="white-yellow"] .combo-option:hover,
+:root[data-theme="white-yellow"] .combo-option.is-selected {
+  background: #FEF9C3;
+}
+
+:root[data-theme="white-yellow"] .combo-option-meta {
+  color: #52525B;
+}
+
+:root[data-theme="white-yellow"] .combo-option-create {
+  background: #FEF08A;
+  color: #000000;
+}
+
+:root[data-theme="glass-light"] .combo-listbox {
+  background: #FFFFFF;
+  border: 1px solid rgba(99, 102, 241, 0.28);
+  box-shadow: 0 14px 30px rgba(79, 70, 229, 0.16);
+}
+
+:root[data-theme="glass-light"] .combo-option {
+  color: #0f172a;
+  border-bottom-color: rgba(148, 163, 184, 0.2);
+}
+
+:root[data-theme="glass-light"] .combo-option:hover,
+:root[data-theme="glass-light"] .combo-option.is-selected {
+  background: rgba(238, 242, 255, 0.85);
+}
+
+:root[data-theme="glass-light"] .combo-option-meta {
+  color: #475569;
+}
+
+:root[data-theme="glass-light"] .combo-option-create {
+  background: rgba(238, 242, 255, 0.9);
+  color: #4338ca;
+}

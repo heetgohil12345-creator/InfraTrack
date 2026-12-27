@@ -4,11 +4,10 @@ import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import BrandMark from '../../components/common/BrandMark';
 import InfraDatePicker from '../../components/common/InfraDatePicker';
+import { getActiveBranchNames, matchesBranchLocation } from '../../utils/locations';
 
 const DEFAULT_STATUSES = ['Planning', 'Active', 'On Hold', 'Completed', 'Cancelled'];
-const DEFAULT_SITE_LOCATIONS = ['Ahmedabad', 'Gandhinagar', 'Surat', 'Vadodara', 'Rajkot'];
 
-const CUSTOM_SITES_KEY = 'infratrack_custom_project_sites_v1';
 const CUSTOM_PMS_KEY = 'infratrack_custom_project_pms_v1';
 const CUSTOM_STATUSES_KEY = 'infratrack_custom_project_statuses_v1';
 
@@ -47,11 +46,10 @@ export default function AdminProjects() {
   const [editingTypeId, setEditingTypeId] = useState(null);
   const [typeForm, setTypeForm] = useState({ name: '', description: '', isActive: true });
 
-  const [customSites, setCustomSites] = useState(() => loadStoredOptions(CUSTOM_SITES_KEY));
   const [customPms, setCustomPms] = useState(() => loadStoredOptions(CUSTOM_PMS_KEY));
   const [customStatuses, setCustomStatuses] = useState(() => loadStoredOptions(CUSTOM_STATUSES_KEY));
-  const [inlineCustomToggle, setInlineCustomToggle] = useState({ site: false, pm: false, status: false });
-  const [inlineCustomInput, setInlineCustomInput] = useState({ site: '', pm: '', status: '' });
+  const [inlineCustomToggle, setInlineCustomToggle] = useState({ pm: false, status: false });
+  const [inlineCustomInput, setInlineCustomInput] = useState({ pm: '', status: '' });
   const [managerOptionInput, setManagerOptionInput] = useState('');
 
   const activeTypeOptions = projectTypes.filter(t => t.isActive !== false).map(t => t.name);
@@ -59,12 +57,8 @@ export default function AdminProjects() {
     ...projectTypes.map(t => t.name),
     ...projects.map(p => p.type).filter(Boolean),
   ])];
-  const siteOptions = [...new Set([
-    ...DEFAULT_SITE_LOCATIONS,
-    ...customSites,
-    ...(branches || []).map(b => b.name).filter(Boolean),
-    ...projects.map(p => p.site).filter(Boolean),
-  ])];
+  // Exclusively synced to active sub-branches in Company Management
+  const siteOptions = getActiveBranchNames(branches);
   const pmOptions = [...new Set([
     ...(users || []).filter(u => u.role === 'pm').map(u => u.name).filter(Boolean),
     ...customPms,
@@ -99,7 +93,6 @@ export default function AdminProjects() {
       return;
     }
     const meta = {
-      site: { list: customSites, existing: siteOptions, setter: setCustomSites, key: CUSTOM_SITES_KEY, formKey: 'site', label: 'Site Location' },
       pm: { list: customPms, existing: pmOptions, setter: setCustomPms, key: CUSTOM_PMS_KEY, formKey: 'pm', label: 'Project Manager' },
       status: { list: customStatuses, existing: statusOptions, setter: setCustomStatuses, key: CUSTOM_STATUSES_KEY, formKey: 'status', label: 'Status Label' },
     }[kind];
@@ -120,7 +113,6 @@ export default function AdminProjects() {
 
   function handleRemoveCustomOption(kind, value) {
     const meta = {
-      site: { list: customSites, setter: setCustomSites, key: CUSTOM_SITES_KEY, formKey: 'site' },
       pm: { list: customPms, setter: setCustomPms, key: CUSTOM_PMS_KEY, formKey: 'pm' },
       status: { list: customStatuses, setter: setCustomStatuses, key: CUSTOM_STATUSES_KEY, formKey: 'status' },
     }[kind];
@@ -134,8 +126,8 @@ export default function AdminProjects() {
 
   function openAdd(preset = {}) {
     setSelected(null);
-    setInlineCustomToggle({ site: false, pm: false, status: false });
-    setInlineCustomInput({ site: '', pm: '', status: '' });
+    setInlineCustomToggle({ pm: false, status: false });
+    setInlineCustomInput({ pm: '', status: '' });
     const today = new Date().toISOString().split('T')[0];
     setForm({
       name: '',
@@ -186,8 +178,8 @@ export default function AdminProjects() {
 
   function openEdit(p) {
     setSelected(p);
-    setInlineCustomToggle({ site: false, pm: false, status: false });
-    setInlineCustomInput({ site: '', pm: '', status: '' });
+    setInlineCustomToggle({ pm: false, status: false });
+    setInlineCustomInput({ pm: '', status: '' });
     setForm({
       name: p.name || '',
       type: p.type || '',
@@ -306,17 +298,19 @@ export default function AdminProjects() {
     { key: 'sites', label: 'Manage Sites' },
   ];
 
-  const sites = [...new Set(projects.map(p => p.site).filter(Boolean))];
+  const sites = siteOptions;
 
   const drilldownRecords = drilldown
     ? projects.filter(p => (drilldown.kind === 'type' ? p.type === drilldown.value : p.status === drilldown.value))
     : [];
-  const drilldownSites = new Set(drilldownRecords.map(p => (p.site || '').toLowerCase()).filter(Boolean));
+  const drilldownSites = [...new Set(drilldownRecords.map(p => p.site).filter(Boolean))];
   const drilldownNames = new Set(drilldownRecords.map(p => (p.name || '').toLowerCase()).filter(Boolean));
-  const relatedInventory = inventory.filter(i => drilldownSites.has((i.location || '').toLowerCase()));
+  const relatedInventory = inventory.filter(i =>
+    drilldownSites.some(site => matchesBranchLocation(i.location, site, branches))
+  );
   const relatedEquipment = equipment.filter(e =>
     drilldownNames.has((e.project || '').toLowerCase()) ||
-    [...drilldownSites].some(s => (e.physicalLocation || '').toLowerCase().includes(s))
+    drilldownSites.some(site => matchesBranchLocation(e.physicalLocation, site, branches))
   );
 
   return (
@@ -456,9 +450,18 @@ export default function AdminProjects() {
                             onChange={e => setInlineDraft(d => ({ ...d, site: e.target.value }))}
                             style={{ padding: '4px 6px', fontSize: '0.78rem', minWidth: 115 }}
                           >
-                            {[...new Set([inlineDraft.site, ...siteOptions].filter(Boolean))].map(s => (
-                              <option key={s} value={s}>{s}</option>
-                            ))}
+                            {siteOptions.length === 0 ? (
+                              <option value="">No active sub-branches</option>
+                            ) : (
+                              <>
+                                {!siteOptions.includes(inlineDraft.site) && (
+                                  <option value="">Select active sub-branch...</option>
+                                )}
+                                {siteOptions.map(s => (
+                                  <option key={s} value={s}>{s}</option>
+                                ))}
+                              </>
+                            )}
                           </select>
                         ) : (
                           p.site
@@ -870,18 +873,26 @@ export default function AdminProjects() {
 
           {tab === 'sites' && (
             <div className="card-grid card-grid-auto">
-              {sites.map(site => (
-                <div key={site} className="stat-card blue">
-                  <div className="stat-label">{site}</div>
-                  <div className="stat-value">{projects.filter(p => p.site === site).length}</div>
-                  <div className="stat-meta">Projects at this site</div>
-                  <div style={{ marginTop: 10 }}>
-                    {projects.filter(p => p.site === site).map(p => (
-                      <div key={p.id} style={{ fontSize: '0.78rem', color: 'var(--text-on-dark-muted)', marginBottom: 3 }}>• {p.name}</div>
-                    ))}
+              {sites.map(site => {
+                const siteProjects = projects.filter(p => matchesBranchLocation(p.site, site, branches));
+                return (
+                  <div key={site} className="stat-card blue">
+                    <div className="stat-label">{site}</div>
+                    <div className="stat-value">{siteProjects.length}</div>
+                    <div className="stat-meta">Projects at this active sub-branch</div>
+                    <div style={{ marginTop: 10 }}>
+                      {siteProjects.map(p => (
+                        <div key={p.id} style={{ fontSize: '0.78rem', color: 'var(--text-on-dark-muted)', marginBottom: 3 }}>• {p.name}</div>
+                      ))}
+                    </div>
                   </div>
+                );
+              })}
+              {sites.length === 0 && (
+                <div className="empty-state">
+                  <div className="empty-state-text">No active sub-branches configured in Company Management</div>
                 </div>
-              ))}
+              )}
             </div>
           )}
         </>
@@ -969,49 +980,26 @@ export default function AdminProjects() {
 
                 <div className="form-row form-row-2">
                   <div className="form-group">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 5 }}>
-                      <label className="form-label" style={{ marginBottom: 0 }}>Site Location *</label>
-                      <button
-                        type="button"
-                        onClick={() => setInlineCustomToggle(t => ({ ...t, site: !t.site }))}
-                        style={{ background: 'none', border: 'none', color: '#f5c451', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
-                      >
-                        {inlineCustomToggle.site ? 'Cancel' : '+ Custom Site'}
-                      </button>
-                    </div>
+                    <label className="form-label" style={{ marginBottom: 5 }}>Site Location * (Active Branches)</label>
                     <select
                       className="form-control"
                       value={form.site}
-                      onChange={e => {
-                        if (e.target.value === '__custom__') {
-                          setInlineCustomToggle(t => ({ ...t, site: true }));
-                        } else {
-                          setForm(f => ({ ...f, site: e.target.value }));
-                        }
-                      }}
+                      onChange={e => setForm(f => ({ ...f, site: e.target.value }))}
                       required
                     >
-                      <option value="">Select Site Location</option>
-                      {[...new Set([form.site, ...siteOptions].filter(Boolean))].map(s => (
-                        <option key={s} value={s}>{s}</option>
-                      ))}
-                      <option value="__custom__">+ Add Custom Site...</option>
+                      {siteOptions.length === 0 ? (
+                        <option value="">No active sub-branches in Company Management</option>
+                      ) : (
+                        <>
+                          {!siteOptions.includes(form.site) && (
+                            <option value="">Select Active Sub-Branch</option>
+                          )}
+                          {siteOptions.map(s => (
+                            <option key={s} value={s}>{s}</option>
+                          ))}
+                        </>
+                      )}
                     </select>
-                    {inlineCustomToggle.site && (
-                      <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-                        <input
-                          className="form-control"
-                          value={inlineCustomInput.site}
-                          onChange={e => setInlineCustomInput(i => ({ ...i, site: e.target.value }))}
-                          placeholder="e.g. Bhavnagar Zone"
-                          maxLength={120}
-                          style={{ padding: '5px 8px', fontSize: '0.8rem' }}
-                        />
-                        <button type="button" className="btn btn-sm btn-primary" onClick={() => handleAddCustomOption('site', inlineCustomInput.site, true)}>
-                          Add
-                        </button>
-                      </div>
-                    )}
                   </div>
 
                   <div className="form-group">
@@ -1313,13 +1301,35 @@ export default function AdminProjects() {
                     </table>
                   </div>
                 </>
+              ) : manageOptionsTab === 'sites' ? (
+                <div>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--text-on-dark-muted)', marginBottom: 12 }}>
+                    Site locations are dynamically synced from active sub-branches in <strong>Company Management</strong>. Add, rename, or remove branches there to update all modules globally.
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    {siteOptions.map(val => (
+                      <span
+                        key={val}
+                        className="badge badge-blue"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 10px', fontSize: '0.8rem' }}
+                      >
+                        {val}
+                      </span>
+                    ))}
+                    {siteOptions.length === 0 && (
+                      <span style={{ fontSize: '0.8rem', color: 'var(--text-on-dark-muted)' }}>
+                        No active sub-branches registered in Company Management.
+                      </span>
+                    )}
+                  </div>
+                </div>
               ) : (
                 <div>
                   {(() => {
-                    const kind = manageOptionsTab === 'sites' ? 'site' : manageOptionsTab === 'pms' ? 'pm' : 'status';
-                    const activeList = kind === 'site' ? siteOptions : kind === 'pm' ? pmOptions : statusOptions;
-                    const customList = kind === 'site' ? customSites : kind === 'pm' ? customPms : customStatuses;
-                    const titleLabel = kind === 'site' ? 'Site Location' : kind === 'pm' ? 'Project Manager' : 'Status Label';
+                    const kind = manageOptionsTab === 'pms' ? 'pm' : 'status';
+                    const activeList = kind === 'pm' ? pmOptions : statusOptions;
+                    const customList = kind === 'pm' ? customPms : customStatuses;
+                    const titleLabel = kind === 'pm' ? 'Project Manager' : 'Status Label';
                     return (
                       <>
                         <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>

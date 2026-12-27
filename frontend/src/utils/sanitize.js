@@ -16,15 +16,31 @@ export function sanitizeText(value, maxLength = 500) {
 export const INDIAN_PHONE_PATTERN = '[6-9][0-9]{9}';
 export const GMAIL_PATTERN = '[a-zA-Z0-9._%+\\-]+@[gG][mM][aA][iI][lL]\\.[cC][oO][mM]';
 export const ALPHA_NAME_PATTERN = '[A-Za-z\\s]+';
+export const STRICT_NUMERIC_PATTERN = '[0-9]+(\\.[0-9]+)?';
 
 export const GMAIL_ONLY_ERROR = 'Only @gmail.com email addresses are permitted.';
 export const PHONE_FORMAT_ERROR = 'Phone number must be exactly 10 digits starting with 6, 7, 8, or 9.';
 export const ALPHA_NAME_ERROR = 'Must contain alphabetical characters only (A-Z and spaces).';
+export const NUMERIC_ONLY_ERROR = 'Enter a valid non-negative numeric value (digits only).';
 
 export function isAlphabeticalName(value) {
   if (typeof value !== 'string') return false;
   const trimmed = value.trim();
   return trimmed.length > 0 && /^[a-zA-Z\s]+$/.test(trimmed);
+}
+
+export function normalizeDecimalInput(value) {
+  const cleaned = String(value ?? '').replace(/[^0-9.]/g, '');
+  const dotIdx = cleaned.indexOf('.');
+  if (dotIdx === -1) return cleaned;
+  return cleaned.slice(0, dotIdx + 1) + cleaned.slice(dotIdx + 1).replace(/\./g, '');
+}
+
+export function isValidNonNegativeNumber(value) {
+  const str = String(value ?? '').trim();
+  if (!str || !/^\d+(\.\d+)?$/.test(str)) return false;
+  const num = Number(str);
+  return Number.isFinite(num) && num >= 0;
 }
 
 export function isValidIndianPhone(value) {

@@ -14,10 +14,8 @@ import { useIsMobile } from '../../hooks/useIsMobile';
 import BrandMark from '../../components/common/BrandMark';
 import InfraDatePicker from '../../components/common/InfraDatePicker';
 import {
-  DEFAULT_SITE_LOCATIONS,
-  loadCustomLocations,
-  addCustomLocationValue,
-  mergeLocationOptions,
+  getUnifiedLocationHierarchy,
+  matchesUnifiedLocation,
 } from '../../utils/locations';
 import { ExecutiveFilterBar } from '../../components/common/ModularDashboard';
 
@@ -250,15 +248,13 @@ export default function GenerateReports() {
     checklist, appointments, enquiries, attendance, issues, branches,
     reportLogs, logGeneratedReport,
   } = useApp();
-  const { user, showToast } = useAuth();
-  const isAdmin = user?.role === 'admin';
+  const { showToast } = useAuth();
 
   const todayStr = new Date().toISOString().split('T')[0];
   const monthStart = `${todayStr.slice(0, 7)}-01`;
 
   const [reportType, setReportType] = useState(null);
   const [locationFilter, setLocationFilter] = useState('all');
-  const [customLocations, setCustomLocations] = useState(() => loadCustomLocations());
   const [dateMode, setDateMode] = useState('single'); // 'single' | 'range' | 'all'
   const [specificDate, setSpecificDate] = useState(todayStr);
   const [fromDate, setFromDate] = useState(monthStart);
@@ -279,34 +275,17 @@ export default function GenerateReports() {
 
   const staffUsers = useMemo(() => users.filter(u => u.role !== 'client'), [users]);
 
-  const allLocations = useMemo(() => mergeLocationOptions(
-    DEFAULT_SITE_LOCATIONS,
-    customLocations,
-    (branches || []).map(b => b.name),
-    projects.map(p => p.site),
-    inventory.map(i => i.location),
-    payments.map(p => p.location),
-    equipment.map(e => e.physicalLocation)
-  ), [customLocations, branches, projects, inventory, payments, equipment]);
+  const { branchOptions, projectOptions, allOptions: allLocations } = useMemo(
+    () => getUnifiedLocationHierarchy(branches, projects),
+    [branches, projects]
+  );
+  const effectiveLocationFilter = locationFilter === 'all' || allLocations.includes(locationFilter)
+    ? locationFilter
+    : 'all';
 
-  function handleAddLocation(rawVal) {
-    const res = addCustomLocationValue(rawVal, customLocations);
-    if (!res.ok) {
-      showToast(res.error, 'error');
-      return false;
-    }
-    setCustomLocations(res.list);
-    setLocationFilter(res.value);
-    showToast(`Added location "${res.value}" to reports filter!`, 'success');
-    return true;
-  }
-
-  const matchesLocation = useCallback((text) => {
-    if (locationFilter === 'all') return true;
-    const t = String(text || '').toLowerCase();
-    const f = locationFilter.toLowerCase();
-    return t === f || t.includes(f) || f.includes(t);
-  }, [locationFilter]);
+  const matchesLocation = useCallback((text, explicitProjectName = '') => (
+    matchesUnifiedLocation(text, effectiveLocationFilter, branches, projects, explicitProjectName)
+  ), [effectiveLocationFilter, branches, projects]);
 
   const matchesDate = useCallback((dateStr) => {
     if (dateMode === 'all') return true;
@@ -375,7 +354,7 @@ export default function GenerateReports() {
   }, [staffUsers, dateMode, matchesDate, q]);
 
   const filteredProjects = useMemo(() => {
-    const byLoc = projects.filter(p => matchesLocation(p.site));
+    const byLoc = projects.filter(p => matchesLocation(p.site, p.name));
     const base = dateMode === 'all'
       ? byLoc
       : (() => {
@@ -393,7 +372,7 @@ export default function GenerateReports() {
   }, [inventory, matchesLocation, q]);
 
   const filteredEquipment = useMemo(() => {
-    const byLoc = equipment.filter(e => matchesLocation(e.physicalLocation) || matchesLocation(e.project));
+    const byLoc = equipment.filter(e => matchesLocation(e.physicalLocation, e.project));
     return q
       ? byLoc.filter(e => e.name.toLowerCase().includes(q) || (e.type || '').toLowerCase().includes(q) || (e.physicalLocation || '').toLowerCase().includes(q))
       : byLoc;
@@ -428,7 +407,7 @@ export default function GenerateReports() {
       : dateMode === 'range'
       ? `Range: ${fromDate || '...'} to ${toDate || '...'}`
       : 'All Dates';
-  const locLabel = locationFilter === 'all' ? 'All Locations' : locationFilter;
+  const locLabel = effectiveLocationFilter === 'all' ? 'All Locations' : effectiveLocationFilter;
 
   const totalBudget = filteredProjects.reduce((sum, p) => sum + (Number(p.budget) || 0), 0);
   const totalSpent = filteredProjects.reduce((sum, p) => sum + (Number(p.spent) || 0), 0);
@@ -815,12 +794,13 @@ export default function GenerateReports() {
         search={searchQuery}
         onSearchChange={setSearchQuery}
         searchPlaceholder="Search inside selected report..."
-        locationValue={locationFilter}
+        locationValue={effectiveLocationFilter}
         onLocationChange={setLocationFilter}
-        locations={allLocations}
-        locationLabel="Location Filter"
-        canAddLocation={isAdmin}
-        onAddLocation={handleAddLocation}
+        locationGroups={[
+          { label: 'Company Sub-Branches', options: branchOptions },
+          { label: 'Active Projects', options: projectOptions },
+        ]}
+        locationLabel="Location / Project Filter"
         chipsClassName="reports-selector-grid"
         scopePills={(
           <>

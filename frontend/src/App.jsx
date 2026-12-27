@@ -94,7 +94,7 @@ function AdminPortal({ active, onNav }) {
     payments: <PaymentDetails />,
     reports: <GenerateReports />,
     equipment: <EquipmentStatus />,
-    approvals: <ApprovalProducts />,
+    approvals: <ApprovalProducts onNav={handleDashboardNav} />,
     amenities: <ManageAmenities />,
     infrastructure: <ManageInfrastructure />,
     safety: <AdminSafetyChecklist />,

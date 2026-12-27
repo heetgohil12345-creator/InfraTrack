@@ -1,70 +1,191 @@
 import { useState } from 'react';
-import { Package, Search, MapPin, X } from 'lucide-react';
+import { Package, Search, MapPin, X, Plus } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
+import { ROLES, normalizeRole, isPrimaryAdminEmail } from '../../utils/rbac';
 import BrandMark from '../../components/common/BrandMark';
+import ValidationHint from '../../components/common/ValidationHint';
+import {
+  ALPHA_NAME_PATTERN,
+  ALPHA_NAME_ERROR,
+  STRICT_NUMERIC_PATTERN,
+  NUMERIC_ONLY_ERROR,
+  isAlphabeticalName,
+  normalizeAlphaInput,
+  getAlphaNameHint,
+  normalizeDecimalInput,
+  isValidNonNegativeNumber,
+  sanitizeText,
+} from '../../utils/sanitize';
+import { getActiveBranchNames, getUnifiedLocationHierarchy, matchesUnifiedLocation } from '../../utils/locations';
+import UnifiedLocationFilter from '../../components/common/UnifiedLocationFilter';
+
+const DEFAULT_CATEGORIES = ['Binding', 'Metal', 'Aggregate', 'Masonry', 'Formwork', 'Finishing', 'Plumbing', 'Other'];
+const CUSTOM_INVENTORY_CATEGORIES_KEY = 'infratrack_custom_inventory_categories_v1';
+
+function loadCustomCategories() {
+  try {
+    const raw = localStorage.getItem(CUSTOM_INVENTORY_CATEGORIES_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter(c => typeof c === 'string' && c.trim()) : [];
+  } catch {
+    return [];
+  }
+}
 
 export default function ManageInventory({ readOnly = false }) {
-  const { inventory, projects, addInventoryItem, updateInventoryItem, deleteInventoryItem } = useApp();
-  const { showToast } = useAuth();
+  const { inventory, branches, projects, addInventoryItem, updateInventoryItem, deleteInventoryItem } = useApp();
+  const { user, showToast } = useAuth();
+  const isAdmin = normalizeRole(user?.role) === ROLES.ADMIN || isPrimaryAdminEmail(user?.email);
+
   const [showModal, setShowModal] = useState(false);
   const [selected, setSelected] = useState(null);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [locationFilter, setLocationFilter] = useState('all');
+  const [customCategories, setCustomCategories] = useState(loadCustomCategories);
+  const [addingCategory, setAddingCategory] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
   const [form, setForm] = useState({
-    name: '', category: 'Binding', unit: 'Bags', qty: '', minQty: '', price: '', supplier: '', location: 'Ahmedabad',
+    name: '', category: 'Binding', unit: 'Bags', qty: '', minQty: '', price: '', supplier: '', location: '',
   });
 
-  const CATEGORIES = ['Binding', 'Metal', 'Aggregate', 'Masonry', 'Formwork', 'Finishing', 'Plumbing', 'Other'];
-  const categories = ['all', ...new Set(inventory.map(i => i.category).filter(Boolean))];
-  const knownSites = [...new Set([
-    ...projects.map(p => p.site).filter(Boolean),
-    ...inventory.map(i => i.location).filter(Boolean),
-    'Central Store',
+  // Modal Site Location stays strictly synced to active sub-branches in Company Management;
+  // Page filter uses the unified hierarchy (Company Sub-Branches + Active Projects).
+  const activeBranchLocations = getActiveBranchNames(branches);
+  const { allOptions: unifiedLocations } = getUnifiedLocationHierarchy(branches, projects);
+  const safeLocationFilter = locationFilter === 'all' || unifiedLocations.includes(locationFilter)
+    ? locationFilter
+    : 'all';
+
+  const categoryOptions = [...new Set([
+    ...DEFAULT_CATEGORIES,
+    ...customCategories,
+    ...inventory.map(i => i.category).filter(Boolean),
   ])];
-  const locationOptions = ['all', ...knownSites];
+  const categories = ['all', ...new Set([...inventory.map(i => i.category).filter(Boolean), ...customCategories])];
 
   const filtered = inventory.filter(i =>
     (categoryFilter === 'all' || i.category === categoryFilter) &&
-    (locationFilter === 'all' || (i.location || 'Central Store') === locationFilter) &&
+    matchesUnifiedLocation(i.location, safeLocationFilter, branches, projects) &&
     (i.name.toLowerCase().includes(search.toLowerCase()) ||
       (i.supplier || '').toLowerCase().includes(search.toLowerCase()) ||
       (i.location || '').toLowerCase().includes(search.toLowerCase()))
   );
 
+  function handleAddCategory() {
+    if (!isAdmin) return;
+    const clean = sanitizeText(newCategoryName || '', 60);
+    if (!clean) {
+      showToast('Enter a category name.', 'error');
+      return;
+    }
+    const existing = categoryOptions.find(c => c.toLowerCase() === clean.toLowerCase());
+    if (existing) {
+      setForm(f => ({ ...f, category: existing }));
+      setNewCategoryName('');
+      setAddingCategory(false);
+      showToast(`Selected existing category "${existing}".`, 'info');
+      return;
+    }
+    const next = [...customCategories, clean];
+    setCustomCategories(next);
+    try {
+      localStorage.setItem(CUSTOM_INVENTORY_CATEGORIES_KEY, JSON.stringify(next));
+    } catch { /* ignore storage quota errors */ }
+    setForm(f => ({ ...f, category: clean }));
+    setNewCategoryName('');
+    setAddingCategory(false);
+    showToast(`Category "${clean}" added!`, 'success');
+  }
+
+  function handleRemoveCustomCategory(catName) {
+    if (!isAdmin) return;
+    const next = customCategories.filter(c => c !== catName);
+    setCustomCategories(next);
+    try {
+      localStorage.setItem(CUSTOM_INVENTORY_CATEGORIES_KEY, JSON.stringify(next));
+    } catch { /* ignore */ }
+    if (form.category === catName) {
+      setForm(f => ({ ...f, category: DEFAULT_CATEGORIES[0] }));
+    }
+    showToast(`Removed custom category "${catName}".`, 'info');
+  }
+
   function openAdd() {
     setSelected(null);
+    setAddingCategory(false);
+    setNewCategoryName('');
     setForm({
-      name: '', category: 'Binding', unit: 'Bags', qty: '', minQty: '', price: '', supplier: '',
-      location: projects[0]?.site || 'Ahmedabad',
+      name: '', category: categoryOptions[0] || 'Binding', unit: 'Bags', qty: '', minQty: '', price: '', supplier: '',
+      location: activeBranchLocations[0] || '',
     });
     setShowModal(true);
   }
 
   function openEdit(item) {
     setSelected(item);
+    setAddingCategory(false);
+    setNewCategoryName('');
+    const validLocation = activeBranchLocations.includes(item.location) ? item.location : '';
     setForm({
-      name: item.name,
-      category: item.category,
-      unit: item.unit,
-      qty: item.qty,
-      minQty: item.minQty,
-      price: item.price,
-      supplier: item.supplier,
-      location: item.location || 'Ahmedabad',
+      name: item.name || '',
+      category: item.category || categoryOptions[0] || 'Binding',
+      unit: item.unit || 'Bags',
+      qty: String(item.qty ?? ''),
+      minQty: String(item.minQty ?? ''),
+      price: String(item.price ?? ''),
+      supplier: item.supplier || '',
+      location: validLocation,
     });
     setShowModal(true);
   }
 
   async function handleSubmit(e) {
     e.preventDefault();
+    const cleanName = sanitizeText(form.name || '');
+    if (!isAlphabeticalName(cleanName)) {
+      showToast(`Material Name: ${ALPHA_NAME_ERROR}`, 'error');
+      return;
+    }
+
+    if (activeBranchLocations.length === 0) {
+      showToast('No active sub-branches found in Company Management. Please add an active sub-branch first.', 'error');
+      return;
+    }
+    const cleanLocation = String(form.location || '').trim();
+    if (!activeBranchLocations.includes(cleanLocation)) {
+      showToast('Please select an active sub-branch from Company Management.', 'error');
+      return;
+    }
+
+    if (!isValidNonNegativeNumber(form.qty)) {
+      showToast(`Quantity: ${NUMERIC_ONLY_ERROR}`, 'error');
+      return;
+    }
+    if (!isValidNonNegativeNumber(form.minQty)) {
+      showToast(`Minimum Quantity: ${NUMERIC_ONLY_ERROR}`, 'error');
+      return;
+    }
+    if (!isValidNonNegativeNumber(form.price)) {
+      showToast(`Price per Unit: ${NUMERIC_ONLY_ERROR}`, 'error');
+      return;
+    }
+
+    const cleanSupplier = sanitizeText(form.supplier || '');
+    if (!cleanSupplier) {
+      showToast('Supplier Name is required.', 'error');
+      return;
+    }
+
     const data = {
       ...form,
-      qty: Math.max(0, Number(form.qty) || 0),
-      minQty: Math.max(0, Number(form.minQty) || 0),
-      price: Math.max(0, Number(form.price) || 0),
-      location: form.location?.trim() || 'Central Store',
+      name: cleanName,
+      supplier: cleanSupplier,
+      qty: Number(form.qty),
+      minQty: Number(form.minQty),
+      price: Number(form.price),
+      location: cleanLocation,
     };
     if (selected) {
       await updateInventoryItem(selected.id, data);
@@ -102,17 +223,12 @@ export default function ManageInventory({ readOnly = false }) {
           <Search size={15} color="var(--text-on-dark-muted)" />
           <input placeholder="Search materials, supplier, or site..." value={search} onChange={e => setSearch(e.target.value)} />
         </div>
-        <select
-          className="form-control"
-          style={{ width: 170 }}
-          aria-label="Filter by location"
-          value={locationFilter}
-          onChange={e => setLocationFilter(e.target.value)}
-        >
-          {locationOptions.map(loc => (
-            <option key={loc} value={loc}>{loc === 'all' ? 'All Locations' : loc}</option>
-          ))}
-        </select>
+        <UnifiedLocationFilter
+          value={safeLocationFilter}
+          onChange={setLocationFilter}
+          ariaLabel="Filter inventory by branch or active project"
+          style={{ width: 220 }}
+        />
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {categories.map(c => (
             <button
@@ -206,29 +322,119 @@ export default function ManageInventory({ readOnly = false }) {
                 <div className="form-row form-row-2">
                   <div className="form-group">
                     <label className="form-label">Material Name *</label>
-                    <input className="form-control" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} required />
+                    <input
+                      className="form-control"
+                      value={form.name}
+                      pattern={ALPHA_NAME_PATTERN}
+                      title={ALPHA_NAME_ERROR}
+                      onChange={e => setForm(f => ({ ...f, name: normalizeAlphaInput(e.target.value) }))}
+                      placeholder="Alphabets only (e.g. OPC Cement)"
+                      required
+                    />
+                    <ValidationHint message={getAlphaNameHint(form.name)} />
                   </div>
                   <div className="form-group">
                     <label className="form-label">Site Location *</label>
-                    <input
+                    <select
                       className="form-control"
-                      list="inventory-site-options"
                       value={form.location}
                       onChange={e => setForm(f => ({ ...f, location: e.target.value }))}
-                      placeholder="e.g. Ahmedabad"
                       required
-                    />
-                    <datalist id="inventory-site-options">
-                      {knownSites.map(s => <option key={s} value={s} />)}
-                    </datalist>
+                    >
+                      {activeBranchLocations.length === 0 ? (
+                        <option value="">No active sub-branches in Company Management</option>
+                      ) : (
+                        <>
+                          {!activeBranchLocations.includes(form.location) && (
+                            <option value="">Select active sub-branch...</option>
+                          )}
+                          {activeBranchLocations.map(branch => (
+                            <option key={branch} value={branch}>{branch}</option>
+                          ))}
+                        </>
+                      )}
+                    </select>
                   </div>
                 </div>
                 <div className="form-row form-row-2">
                   <div className="form-group">
-                    <label className="form-label">Category</label>
-                    <select className="form-control" value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))}>
-                      {CATEGORIES.map(c => <option key={c}>{c}</option>)}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 5 }}>
+                      <label className="form-label" style={{ marginBottom: 0 }}>Category</label>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAddingCategory(v => !v);
+                            setNewCategoryName('');
+                          }}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: 'var(--col-mortar)',
+                            fontSize: '0.73rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 3,
+                            padding: 0,
+                          }}
+                        >
+                          {addingCategory ? 'Cancel' : <><Plus size={12} /> Add Category</>}
+                        </button>
+                      )}
+                    </div>
+                    <select
+                      className="form-control"
+                      value={form.category}
+                      onChange={e => setForm(f => ({ ...f, category: e.target.value }))}
+                    >
+                      {categoryOptions.map(c => <option key={c} value={c}>{c}</option>)}
                     </select>
+                    {isAdmin && addingCategory && (
+                      <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                        <input
+                          className="form-control"
+                          value={newCategoryName}
+                          onChange={e => setNewCategoryName(e.target.value)}
+                          onKeyDown={e => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleAddCategory();
+                            }
+                          }}
+                          placeholder="New category name..."
+                          maxLength={60}
+                          style={{ padding: '5px 8px', fontSize: '0.8rem' }}
+                          autoFocus
+                        />
+                        <button type="button" className="btn btn-sm btn-primary" onClick={handleAddCategory}>
+                          Add
+                        </button>
+                      </div>
+                    )}
+                    {isAdmin && customCategories.length > 0 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 6 }}>
+                        {customCategories.map(cc => (
+                          <span
+                            key={cc}
+                            className="badge badge-blue"
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.68rem' }}
+                          >
+                            <span>{cc}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveCustomCategory(cc)}
+                              aria-label={`Remove ${cc}`}
+                              style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', padding: 0, display: 'inline-flex' }}
+                            >
+                              <X size={11} />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                   <div className="form-group">
                     <label className="form-label">Unit</label>
@@ -237,21 +443,57 @@ export default function ManageInventory({ readOnly = false }) {
                 </div>
                 <div className="form-row form-row-3">
                   <div className="form-group">
-                    <label className="form-label">Quantity</label>
-                    <input className="form-control" type="number" min="0" value={form.qty} onChange={e => setForm(f => ({ ...f, qty: e.target.value }))} required />
+                    <label className="form-label">Quantity *</label>
+                    <input
+                      className="form-control"
+                      type="text"
+                      inputMode="decimal"
+                      pattern={STRICT_NUMERIC_PATTERN}
+                      title={NUMERIC_ONLY_ERROR}
+                      value={form.qty}
+                      onChange={e => setForm(f => ({ ...f, qty: normalizeDecimalInput(e.target.value) }))}
+                      placeholder="0"
+                      required
+                    />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Min Qty</label>
-                    <input className="form-control" type="number" min="0" value={form.minQty} onChange={e => setForm(f => ({ ...f, minQty: e.target.value }))} required />
+                    <label className="form-label">Minimum Quantity *</label>
+                    <input
+                      className="form-control"
+                      type="text"
+                      inputMode="decimal"
+                      pattern={STRICT_NUMERIC_PATTERN}
+                      title={NUMERIC_ONLY_ERROR}
+                      value={form.minQty}
+                      onChange={e => setForm(f => ({ ...f, minQty: normalizeDecimalInput(e.target.value) }))}
+                      placeholder="0"
+                      required
+                    />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Price/Unit (₹)</label>
-                    <input className="form-control" type="number" min="0" value={form.price} onChange={e => setForm(f => ({ ...f, price: e.target.value }))} required />
+                    <label className="form-label">Price per Unit (₹) *</label>
+                    <input
+                      className="form-control"
+                      type="text"
+                      inputMode="decimal"
+                      pattern={STRICT_NUMERIC_PATTERN}
+                      title={NUMERIC_ONLY_ERROR}
+                      value={form.price}
+                      onChange={e => setForm(f => ({ ...f, price: normalizeDecimalInput(e.target.value) }))}
+                      placeholder="0"
+                      required
+                    />
                   </div>
                 </div>
                 <div className="form-group">
-                  <label className="form-label">Supplier</label>
-                  <input className="form-control" value={form.supplier} onChange={e => setForm(f => ({ ...f, supplier: e.target.value }))} />
+                  <label className="form-label">Supplier Name *</label>
+                  <input
+                    className="form-control"
+                    value={form.supplier}
+                    onChange={e => setForm(f => ({ ...f, supplier: e.target.value }))}
+                    placeholder="Enter supplier name"
+                    required
+                  />
                 </div>
               </div>
               <div className="modal-footer">

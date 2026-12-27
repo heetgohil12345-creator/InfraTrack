@@ -1,11 +1,13 @@
 // Admin CRUD modules connected bidirectionally to AppContext & Supabase
 import { useState } from 'react';
-import { Clock, Hotel, Landmark, CheckCircle2, CreditCard, X, Pencil, Search, Check, Trash2, Plus } from 'lucide-react';
+import { Clock, Hotel, Landmark, CreditCard, X, Pencil, Search, Check, Trash2, Plus } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import BrandMark from '../../components/common/BrandMark';
 import InfraDatePicker from '../../components/common/InfraDatePicker';
+import UnifiedLocationFilter from '../../components/common/UnifiedLocationFilter';
+import { getUnifiedLocationHierarchy, matchesUnifiedLocation } from '../../utils/locations';
 
 function CloudModule({
   title,
@@ -18,22 +20,46 @@ function CloudModule({
   onUpdate,
   onDelete,
   renderExtraAction,
+  locationFieldKey = null,
 }) {
+  const { branches, projects } = useApp();
   const { showToast } = useAuth();
   const [showModal, setShowModal] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
-  const initialForm = Object.fromEntries(fields.map(f => [f.key, f.type === 'select' ? (f.options?.[0] || '') : '']));
-  const [form, setForm] = useState(initialForm);
+  const [locationFilter, setLocationFilter] = useState('all');
+
+  const { allOptions: unifiedLocations } = getUnifiedLocationHierarchy(branches, projects);
+  const safeLocationFilter = locationFilter === 'all' || unifiedLocations.includes(locationFilter)
+    ? locationFilter
+    : 'all';
+
+  const buildInitialForm = () => Object.fromEntries(
+    fields.map(f => {
+      if (f.type === 'unifiedLocation') return [f.key, unifiedLocations[0] || ''];
+      if (f.type === 'select') return [f.key, f.options?.[0] || ''];
+      return [f.key, ''];
+    })
+  );
+  const [form, setForm] = useState(buildInitialForm);
+
+  const visibleItems = locationFieldKey
+    ? items.filter(item => matchesUnifiedLocation(item[locationFieldKey], safeLocationFilter, branches, projects))
+    : items;
 
   function openAdd() {
     setEditingItem(null);
-    setForm(initialForm);
+    setForm(buildInitialForm());
     setShowModal(true);
   }
 
   function openEdit(item) {
     setEditingItem(item);
-    setForm(Object.fromEntries(fields.map(f => [f.key, item[f.key] ?? (f.type === 'select' ? (f.options?.[0] || '') : '')])));
+    setForm(Object.fromEntries(fields.map(f => {
+      const fallback = f.type === 'unifiedLocation'
+        ? (unifiedLocations[0] || '')
+        : (f.type === 'select' ? (f.options?.[0] || '') : '');
+      return [f.key, item[f.key] ?? fallback];
+    })));
     setShowModal(true);
   }
 
@@ -48,7 +74,7 @@ function CloudModule({
     }
     setShowModal(false);
     setEditingItem(null);
-    setForm(initialForm);
+    setForm(buildInitialForm());
   }
 
   return (
@@ -61,7 +87,17 @@ function CloudModule({
           </div>
           <div className="page-subtitle">{description}</div>
         </div>
-        <button className="btn btn-primary" onClick={openAdd}><Plus size={15} /> Add New</button>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          {locationFieldKey && (
+            <UnifiedLocationFilter
+              value={safeLocationFilter}
+              onChange={setLocationFilter}
+              ariaLabel={`Filter ${title} by branch or active project`}
+              style={{ width: 225 }}
+            />
+          )}
+          <button className="btn btn-primary" onClick={openAdd}><Plus size={15} /> Add New</button>
+        </div>
       </div>
 
       <div className="table-wrap">
@@ -70,7 +106,7 @@ function CloudModule({
             <tr>{columns.map(c => <th key={c.key}>{c.label}</th>)}<th>Actions</th></tr>
           </thead>
           <tbody>
-            {items.map((item, i) => (
+            {visibleItems.map((item, i) => (
               <tr key={item.id || i}>
                 {columns.map(c => (
                   <td key={c.key} style={c.mono ? { fontFamily: 'var(--font-mono)' } : undefined}>
@@ -105,11 +141,11 @@ function CloudModule({
                 </td>
               </tr>
             ))}
-            {items.length === 0 && (
+            {visibleItems.length === 0 && (
               <tr>
                 <td colSpan={columns.length + 1}>
                   <div className="empty-state">
-                    <div className="empty-state-text">No records yet</div>
+                    <div className="empty-state-text">No records found</div>
                   </div>
                 </td>
               </tr>
@@ -130,9 +166,31 @@ function CloudModule({
                 {fields.map(f => (
                   <div key={f.key} className="form-group">
                     <label className="form-label">{f.label}{f.required && ' *'}</label>
-                    {f.type === 'select' ? (
-                      <select className="form-control" value={form[f.key]} onChange={e => setForm(p => ({ ...p, [f.key]: e.target.value }))}>
-                        {f.options.map(o => <option key={o}>{o}</option>)}
+                    {f.type === 'unifiedLocation' ? (
+                      <UnifiedLocationFilter
+                        includeAllOption={false}
+                        value={form[f.key]}
+                        onChange={val => setForm(p => ({ ...p, [f.key]: val }))}
+                        ariaLabel={f.label}
+                        style={{ width: '100%' }}
+                      />
+                    ) : f.type === 'select' ? (
+                      <select
+                        className="form-control"
+                        value={form[f.key]}
+                        onChange={e => setForm(p => ({ ...p, [f.key]: e.target.value }))}
+                        required={f.required}
+                      >
+                        {f.options.length === 0 ? (
+                          <option value="">No options available</option>
+                        ) : (
+                          <>
+                            {!f.options.includes(form[f.key]) && (
+                              <option value="">Select {f.label}...</option>
+                            )}
+                            {f.options.map(o => <option key={o} value={o}>{o}</option>)}
+                          </>
+                        )}
                       </select>
                     ) : f.type === 'textarea' ? (
                       <textarea className="form-control" value={form[f.key]} onChange={e => setForm(p => ({ ...p, [f.key]: e.target.value }))} required={f.required} />
@@ -197,11 +255,12 @@ export function ManageAmenities() {
       icon={Hotel}
       description="Site amenities and facilities management"
       items={amenities}
+      locationFieldKey="location"
       onAdd={addAmenity}
       onDelete={deleteAmenity}
       fields={[
         { key: 'name', label: 'Amenity Name', required: true },
-        { key: 'location', label: 'Location / Site', required: true },
+        { key: 'location', label: 'Location / Project', type: 'unifiedLocation', required: true },
         { key: 'type', label: 'Type', type: 'select', options: ['Canteen', 'Restroom', 'Medical', 'Security', 'Parking', 'Storage'] },
         { key: 'capacity', label: 'Capacity', type: 'number', required: true },
         { key: 'status', label: 'Status', type: 'select', options: ['Operational', 'Under Maintenance', 'Planned'] },
@@ -225,11 +284,12 @@ export function ManageInfrastructure() {
       icon={Landmark}
       description="Site infrastructure and utilities tracker"
       items={infrastructure}
+      locationFieldKey="site"
       onAdd={addInfrastructure}
       onDelete={deleteInfrastructure}
       fields={[
         { key: 'name', label: 'Infrastructure', required: true },
-        { key: 'site', label: 'Site Location', required: true },
+        { key: 'site', label: 'Location / Project', type: 'unifiedLocation', required: true },
         { key: 'type', label: 'Type', type: 'select', options: ['Road', 'Water Supply', 'Electrical', 'Drainage', 'Telecom', 'Other'] },
         { key: 'status', label: 'Status', type: 'select', options: ['Active', 'Under Construction', 'Planned', 'Decommissioned'] },
         { key: 'contractor', label: 'Contractor', required: true },
@@ -245,84 +305,52 @@ export function ManageInfrastructure() {
   );
 }
 
-export function ApprovalProducts() {
-  const { productApprovals, addProductApproval, updateProductApproval, deleteProductApproval } = useApp();
-  const { showToast } = useAuth();
-  return (
-    <CloudModule
-      title="Approval of Products"
-      icon={CheckCircle2}
-      description="Review and approve vendor product requests"
-      items={productApprovals}
-      onAdd={addProductApproval}
-      onUpdate={updateProductApproval}
-      onDelete={deleteProductApproval}
-      fields={[
-        { key: 'product', label: 'Product Name', required: true },
-        { key: 'vendor', label: 'Vendor', required: true },
-        { key: 'qty', label: 'Quantity', type: 'number', required: true },
-        { key: 'price', label: 'Unit Price (₹)', type: 'number', required: true },
-        { key: 'category', label: 'Category', type: 'select', options: ['Cement', 'Steel', 'Aggregate', 'Paint', 'Plumbing', 'Electrical', 'Other'] },
-      ]}
-      columns={[
-        { key: 'product', label: 'Product' },
-        { key: 'vendor', label: 'Vendor' },
-        { key: 'qty', label: 'Qty', mono: true },
-        { key: 'price', label: 'Price', mono: true, format: v => `₹${Number(v || 0).toLocaleString('en-IN')}` },
-        { key: 'category', label: 'Category' },
-        { key: 'status', label: 'Status', badge: true },
-      ]}
-      renderExtraAction={(item) =>
-        item.status !== 'Approved' && (
-          <button
-            className="btn btn-sm btn-primary"
-            onClick={() => {
-              updateProductApproval(item.id, { status: 'Approved' });
-              showToast(`Approved "${item.product}"`, 'success');
-            }}
-          >
-            Approve
-          </button>
-        )
-      }
-    />
-  );
-}
+export { default as ApprovalProducts } from './ApprovalProducts';
 
 export function PaymentDetails() {
   const isMobile = useIsMobile();
-  const { payments, addPayment, updatePayment, deletePayment } = useApp();
+  const { payments, branches, projects, addPayment, updatePayment, deletePayment } = useApp();
   const { showToast } = useAuth();
 
+  const { allOptions: unifiedLocations } = getUnifiedLocationHierarchy(branches, projects);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [locationFilter, setLocationFilter] = useState('all');
   const [inlineEditId, setInlineEditId] = useState(null);
   const [inlineDraft, setInlineDraft] = useState({});
   const [showAddModal, setShowAddModal] = useState(false);
   const [form, setForm] = useState({
-    invoice: '', party: '', location: 'Ahmedabad', amount: '', date: new Date().toISOString().split('T')[0], mode: 'NEFT', status: 'Pending',
+    invoice: '', party: '', location: '', amount: '', date: new Date().toISOString().split('T')[0], mode: 'NEFT', status: 'Pending',
   });
+
+  const safeLocationFilter = locationFilter === 'all' || unifiedLocations.includes(locationFilter)
+    ? locationFilter
+    : 'all';
 
   const q = search.trim().toLowerCase();
   const filtered = payments.filter(p =>
     (statusFilter === 'all' || p.status === statusFilter) &&
+    matchesUnifiedLocation(p.location, safeLocationFilter, branches, projects) &&
     (!q ||
       (p.invoice || '').toLowerCase().includes(q) ||
       (p.party || '').toLowerCase().includes(q) ||
       (p.location || '').toLowerCase().includes(q))
   );
 
-  const totalAmount = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-  const paidAmount = payments.filter(p => p.status === 'Paid').reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-  const pendingAmount = payments.filter(p => p.status === 'Pending').reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-  const overdueAmount = payments.filter(p => p.status === 'Overdue').reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+  const totalAmount = filtered.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+  const paidAmount = filtered.filter(p => p.status === 'Paid').reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+  const pendingAmount = filtered.filter(p => p.status === 'Pending').reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+  const overdueAmount = filtered.filter(p => p.status === 'Overdue').reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
 
   function startInlineEdit(p) {
+    const matchedOption = unifiedLocations.find(opt => matchesUnifiedLocation(p.location, opt, branches, projects))
+      || unifiedLocations[0]
+      || '';
     setInlineEditId(p.id);
     setInlineDraft({
       invoice: p.invoice || '',
       party: p.party || '',
-      location: p.location || 'Central Office',
+      location: unifiedLocations.includes(p.location) ? p.location : matchedOption,
       amount: Number(p.amount) || 0,
       date: p.date || new Date().toISOString().split('T')[0],
       mode: p.mode || 'NEFT',
@@ -335,6 +363,10 @@ export function PaymentDetails() {
       showToast('Invoice number and party name are required.', 'error');
       return;
     }
+    if (!inlineDraft.location?.trim()) {
+      showToast('Please select a branch or active project location.', 'error');
+      return;
+    }
     await updatePayment(id, {
       ...inlineDraft,
       invoice: inlineDraft.invoice.trim(),
@@ -345,10 +377,27 @@ export function PaymentDetails() {
     setInlineEditId(null);
   }
 
+  function openAddPaymentModal() {
+    setForm({
+      invoice: '',
+      party: '',
+      location: unifiedLocations[0] || '',
+      amount: '',
+      date: new Date().toISOString().split('T')[0],
+      mode: 'NEFT',
+      status: 'Pending',
+    });
+    setShowAddModal(true);
+  }
+
   async function handleAdd(e) {
     e.preventDefault();
     if (!form.invoice.trim() || !form.party.trim()) {
       showToast('Invoice number and party name are required.', 'error');
+      return;
+    }
+    if (!unifiedLocations.includes(String(form.location || '').trim())) {
+      showToast('Please select a branch or active project location.', 'error');
       return;
     }
     await addPayment({
@@ -359,7 +408,7 @@ export function PaymentDetails() {
     });
     showToast(`Payment ${form.invoice.trim()} added!`, 'success');
     setShowAddModal(false);
-    setForm({ invoice: '', party: '', location: 'Ahmedabad', amount: '', date: new Date().toISOString().split('T')[0], mode: 'NEFT', status: 'Pending' });
+    setForm({ invoice: '', party: '', location: unifiedLocations[0] || '', amount: '', date: new Date().toISOString().split('T')[0], mode: 'NEFT', status: 'Pending' });
   }
 
   return (
@@ -374,7 +423,7 @@ export function PaymentDetails() {
             Financial reconciliation ledger — every payment record supports inline editing and status updates
           </div>
         </div>
-        <button type="button" className="btn btn-primary" onClick={() => setShowAddModal(true)}>
+        <button type="button" className="btn btn-primary" onClick={openAddPaymentModal}>
           <Plus size={15} /> Add Payment
         </button>
       </div>
@@ -403,12 +452,18 @@ export function PaymentDetails() {
         </div>
       </div>
 
-      {/* Search & Status Filters */}
+      {/* Search, Location & Status Filters */}
       <div style={{ display: 'flex', gap: 12, marginBottom: 16, flexWrap: 'wrap', alignItems: 'center' }}>
         <div className="search-bar" style={{ flex: 1, minWidth: 210 }}>
           <Search size={15} color="var(--text-on-dark-muted)" />
           <input placeholder="Search invoice, party, or site..." value={search} onChange={e => setSearch(e.target.value)} />
         </div>
+        <UnifiedLocationFilter
+          value={safeLocationFilter}
+          onChange={setLocationFilter}
+          ariaLabel="Filter payments by branch or active project"
+          style={{ width: 220 }}
+        />
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {['all', 'Paid', 'Pending', 'Overdue'].map(st => (
             <button
@@ -448,8 +503,14 @@ export function PaymentDetails() {
                       <input className="form-control" value={inlineDraft.party} onChange={e => setInlineDraft(d => ({ ...d, party: e.target.value }))} />
                     </div>
                     <div className="form-group" style={{ marginBottom: 0 }}>
-                      <label className="form-label">Site Location</label>
-                      <input className="form-control" value={inlineDraft.location} onChange={e => setInlineDraft(d => ({ ...d, location: e.target.value }))} />
+                      <label className="form-label">Location / Project</label>
+                      <UnifiedLocationFilter
+                        includeAllOption={false}
+                        value={inlineDraft.location}
+                        onChange={val => setInlineDraft(d => ({ ...d, location: val }))}
+                        ariaLabel="Edit payment location"
+                        style={{ width: '100%' }}
+                      />
                     </div>
                     <div className="form-group" style={{ marginBottom: 0 }}>
                       <label className="form-label">Amount (₹)</label>
@@ -558,15 +619,15 @@ export function PaymentDetails() {
                   </td>
                   <td>
                     {isEditing ? (
-                      <input
-                        className="form-control"
-                        aria-label="Edit site location"
+                      <UnifiedLocationFilter
+                        includeAllOption={false}
                         value={inlineDraft.location}
-                        onChange={e => setInlineDraft(d => ({ ...d, location: e.target.value }))}
-                        style={{ padding: '4px 8px', fontSize: '0.8rem', width: 110 }}
+                        onChange={val => setInlineDraft(d => ({ ...d, location: val }))}
+                        ariaLabel="Edit site location"
+                        style={{ padding: '4px 8px', fontSize: '0.8rem', minWidth: 145 }}
                       />
                     ) : (
-                      p.location || 'Central Office'
+                      p.location || '-'
                     )}
                   </td>
                   <td style={{ fontFamily: 'var(--font-mono)', fontWeight: 700 }}>
@@ -705,8 +766,14 @@ export function PaymentDetails() {
                     <input className="form-control" value={form.party} onChange={e => setForm(f => ({ ...f, party: e.target.value }))} placeholder="Supplier / Vendor" required />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Site Location *</label>
-                    <input className="form-control" value={form.location} onChange={e => setForm(f => ({ ...f, location: e.target.value }))} required />
+                    <label className="form-label">Location / Project *</label>
+                    <UnifiedLocationFilter
+                      includeAllOption={false}
+                      value={form.location}
+                      onChange={val => setForm(f => ({ ...f, location: val }))}
+                      ariaLabel="Payment Location"
+                      style={{ width: '100%' }}
+                    />
                   </div>
                   <div className="form-group">
                     <label className="form-label">Amount (₹) *</label>

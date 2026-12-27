@@ -42,12 +42,48 @@ export const INVENTORY = [
 ];
 
 export const EQUIPMENT = [
-  { id: 1, name: 'Tower Crane TC-200',   type: 'Crane',      status: 'Operational',       project: 'Skyline Tower Phase-1',   physicalLocation: 'Zone A - North Pad, Ahmedabad',        lastService: '2026-11-01', operator: 'Ram Singh',     imageUrl: '' },
-  { id: 2, name: 'Excavator JD-350',     type: 'Excavator',  status: 'In Use',            project: 'Metro Bridge East',       physicalLocation: 'Pier Sector 4, Gandhinagar',           lastService: '2026-10-15', operator: 'Suresh Patel',  imageUrl: '' },
-  { id: 3, name: 'Concrete Mixer M-500', type: 'Mixer',      status: 'Under Maintenance', project: 'Tech Park Complex',       physicalLocation: 'Batch Yard B, Surat',                  lastService: '2026-09-20', operator: 'Nilesh Kumar',  imageUrl: '' },
-  { id: 4, name: 'Dump Truck DT-12',     type: 'Transport',  status: 'Operational',       project: 'Highway Extension NH-48', physicalLocation: 'Chainage Km 18, Rajkot',               lastService: '2026-11-10', operator: 'Ramesh Yadav',  imageUrl: '' },
-  { id: 5, name: 'Bulldozer D-155',      type: 'Bulldozer',  status: 'Idle',              project: '-',                       physicalLocation: 'Central Machinery Yard, Ahmedabad',    lastService: '2026-08-30', operator: '-',             imageUrl: '' },
-  { id: 6, name: 'Bar Bending Machine',  type: 'Workshop',   status: 'Operational',       project: 'Skyline Tower Phase-1',   physicalLocation: 'Rebar Fabrication Bay 2, Ahmedabad',   lastService: '2026-10-05', operator: 'Prakash Verma', imageUrl: '' },
+  {
+    id: 1, name: 'Tower Crane TC-200', type: 'Crane', status: 'Operational',
+    project: 'Skyline Tower Phase-1', physicalLocation: 'Zone A - North Pad, Ahmedabad',
+    lastService: '2026-11-01', operator: 'Ram Singh',
+    imageUrl: '/equipment/crane-1.jpg',
+    imageUrls: ['/equipment/crane-1.jpg', '/equipment/crane-2.jpg'],
+  },
+  {
+    id: 2, name: 'Excavator JD-350', type: 'Excavator', status: 'In Use',
+    project: 'Metro Bridge East', physicalLocation: 'Pier Sector 4, Gandhinagar',
+    lastService: '2026-10-15', operator: 'Suresh Patel',
+    imageUrl: '/equipment/excavator-1.jpg',
+    imageUrls: ['/equipment/excavator-1.jpg', '/equipment/excavator-2.jpg'],
+  },
+  {
+    id: 3, name: 'Concrete Mixer M-500', type: 'Mixer', status: 'Under Maintenance',
+    project: 'Tech Park Complex', physicalLocation: 'Batch Yard B, Surat',
+    lastService: '2026-09-20', operator: 'Nilesh Kumar',
+    imageUrl: '/equipment/mixer-1.jpg',
+    imageUrls: ['/equipment/mixer-1.jpg', '/equipment/mixer-2.jpg'],
+  },
+  {
+    id: 4, name: 'Dump Truck DT-12', type: 'Transport', status: 'Operational',
+    project: 'Highway Extension NH-48', physicalLocation: 'Chainage Km 18, Rajkot',
+    lastService: '2026-11-10', operator: 'Ramesh Yadav',
+    imageUrl: '/equipment/dump-truck-1.jpg',
+    imageUrls: ['/equipment/dump-truck-1.jpg'],
+  },
+  {
+    id: 5, name: 'Bulldozer D-155', type: 'Bulldozer', status: 'Idle',
+    project: '-', physicalLocation: 'Central Machinery Yard, Ahmedabad',
+    lastService: '2026-08-30', operator: '-',
+    imageUrl: '/equipment/bulldozer-1.jpg',
+    imageUrls: ['/equipment/bulldozer-1.jpg'],
+  },
+  {
+    id: 6, name: 'Bar Bending Machine', type: 'Workshop', status: 'Operational',
+    project: 'Skyline Tower Phase-1', physicalLocation: 'Rebar Fabrication Bay 2, Ahmedabad',
+    lastService: '2026-10-05', operator: 'Prakash Verma',
+    imageUrl: '/equipment/rebar-bender-1.jpg',
+    imageUrls: ['/equipment/rebar-bender-1.jpg'],
+  },
 ];
 
 export const ATTENDANCE = [

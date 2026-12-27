@@ -22,6 +22,7 @@ import {
 } from '../../utils/sanitize';
 import BrandMark from '../../components/common/BrandMark';
 import ValidationHint from '../../components/common/ValidationHint';
+import { getActiveBranchNames } from '../../utils/locations';
 
 const DEFAULT_BRANCH_TYPES = ['Headquarters', 'Branch Office', 'Site Office'];
 const CUSTOM_BRANCH_TYPES_KEY = 'infratrack_custom_branch_types_v1';
@@ -53,7 +54,7 @@ function loadStoredStringList(key) {
 
 const EMPTY_COMPANY = { name: '', tagline: '', email: '', phone: '', website: '', address: '', gst: '', pan: '', founded: '2026' };
 const EMPTY_BRANCH = { companyId: 1, name: '', type: 'Branch Office', address: '', head: '', phone: '', email: '' };
-const EMPTY_VENDOR = { name: '', category: 'Material Suppliers', contactPerson: '', phone: '', email: '', gst: '', site: 'Ahmedabad', status: 'Active' };
+const EMPTY_VENDOR = { name: '', category: 'Material Suppliers', contactPerson: '', phone: '', email: '', gst: '', site: '', status: 'Active' };
 const EMPTY_ALERT = { title: '', description: '', category: '', serviceType: '', severity: 'Medium', targetRole: '', enabled: true };
 
 export default function CompanyManagement() {
@@ -85,6 +86,8 @@ export default function CompanyManagement() {
   const [form, setForm] = useState({});
 
   const pmUsers = users.filter(u => u.role === 'pm');
+  const activeBranchLocations = getActiveBranchNames(branches);
+
   const branchTypeOptions = [...new Set([
     ...DEFAULT_BRANCH_TYPES,
     ...customBranchTypes,
@@ -271,7 +274,10 @@ export default function CompanyManagement() {
       companyId: companies[0]?.id || 1,
       head: pmUsers[0]?.name || '',
     });
-    else if (entity === 'vendor') setForm(EMPTY_VENDOR);
+    else if (entity === 'vendor') setForm({
+      ...EMPTY_VENDOR,
+      site: activeBranchLocations[0] || '',
+    });
     else if (entity === 'alert') setForm(EMPTY_ALERT);
     setModal({ entity, mode: 'add', item: null });
   }
@@ -1057,8 +1063,26 @@ export default function CompanyManagement() {
                         />
                       </div>
                       <div className="form-group">
-                        <label className="form-label">Site Location</label>
-                        <input className="form-control" value={form.site || ''} onChange={e => setForm(f => ({ ...f, site: e.target.value }))} />
+                        <label className="form-label">Site Location *</label>
+                        <select
+                          className="form-control"
+                          value={form.site || ''}
+                          onChange={e => setForm(f => ({ ...f, site: e.target.value }))}
+                          required
+                        >
+                          {activeBranchLocations.length === 0 ? (
+                            <option value="">No active sub-branches configured</option>
+                          ) : (
+                            <>
+                              {!activeBranchLocations.includes(form.site) && (
+                                <option value="">Select active sub-branch...</option>
+                              )}
+                              {activeBranchLocations.map(loc => (
+                                <option key={loc} value={loc}>{loc}</option>
+                              ))}
+                            </>
+                          )}
+                        </select>
                       </div>
                       <div className="form-group">
                         <label className="form-label">Active Status *</label>

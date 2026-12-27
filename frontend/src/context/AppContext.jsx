@@ -2,20 +2,8 @@ import { createContext, useContext, useState, useEffect, useCallback, useRef, us
 import { supabase, createEphemeralAuthClient } from '@backend/supabaseClient';
 import { useAuth } from './AuthContext';
 import { sanitizeObject, isGmailAddress, isAlphabeticalName, isValidIndianPhone, GMAIL_ONLY_ERROR, PHONE_FORMAT_ERROR, ALPHA_NAME_ERROR } from '../utils/sanitize';
-import {
-  isPrimaryAdminEmail,
-  getRoleConfig,
-  isValidRole,
-  loadCustomRoleTypes,
-  saveCustomRoleTypes,
-  saveUserCustomRoleForEmail,
-  buildCustomRoleKey,
-  buildCustomEmailTag,
-  resolveRoleSelection,
-  getAllRoleOptions,
-  applyCustomRoleMetadata,
-} from '../utils/rbac';
-import { generateEquipmentImage } from '../utils/equipmentImage';
+import { isPrimaryAdminEmail, normalizeRole, ROLES, getRoleConfig, isValidRole, loadCustomRoleTypes, saveCustomRoleTypes, saveUserCustomRoleForEmail, buildCustomRoleKey, buildCustomEmailTag, resolveRoleSelection, getAllRoleOptions, applyCustomRoleMetadata } from '../utils/rbac';
+import { getActiveBranchNames } from '../utils/locations';
 import {
   PROJECTS, INVENTORY, EQUIPMENT, ATTENDANCE, SAFETY_CHECKLIST,
   ENQUIRIES, APPOINTMENTS, ISSUES, WORKERS, SALARIES, USERS, GANTT_DATA, COMPANY
@@ -33,6 +21,18 @@ const APPOINTMENTS_STORAGE_KEY = 'infratrack_appointments_v1';
 const ENQUIRIES_STORAGE_KEY = 'infratrack_enquiries_v1';
 const PAYMENTS_STORAGE_KEY = 'infratrack_payments_v1';
 const PROJECT_TYPES_STORAGE_KEY = 'infratrack_project_types_v1';
+const EQUIPMENT_TYPES_STORAGE_KEY = 'infratrack_equipment_types_v1';
+
+const INITIAL_EQUIPMENT_TYPES = [
+  { id: 1, name: 'Crane', description: 'Tower cranes, mobile cranes, and heavy vertical hoisting systems', isActive: true },
+  { id: 2, name: 'Excavator', description: 'Hydraulic crawler excavators and foundation earthmoving machines', isActive: true },
+  { id: 3, name: 'Mixer', description: 'Transit concrete mixers and batching yard mixing drums', isActive: true },
+  { id: 4, name: 'Transport', description: 'Dump trucks, tippers, and heavy material haulage vehicles', isActive: true },
+  { id: 5, name: 'Bulldozer', description: 'Tracked earthmoving dozers and heavy site grading equipment', isActive: true },
+  { id: 6, name: 'Workshop', description: 'Rebar cutting, bar bending, and fabrication bay machinery', isActive: true },
+  { id: 7, name: 'Generator', description: 'Diesel power backup generators and site electrical sets', isActive: true },
+  { id: 8, name: 'Loader', description: 'Wheel loaders, skid steers, and aggregate handling units', isActive: true },
+];
 
 const INITIAL_PROJECT_TYPES = [
   { id: 1, name: 'Residential', description: 'High-rise apartments, villas, and residential townships', isActive: true },
@@ -218,11 +218,59 @@ const mapInventoryFromDb = (row) => ({
   updatedAt: row.updated_at || '',
 });
 
+const mapEquipmentTypeFromDb = (row) => ({
+  id: row.type_id,
+  name: row.type_name,
+  description: row.description || '',
+  isActive: row.is_active !== false,
+  createdAt: row.created_at || '',
+});
+
+const sanitizeImageUrl = (raw) => {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed || /^javascript:/i.test(trimmed)) return '';
+  return trimmed;
+};
+
+const normalizeEquipmentImages = (imageUrlsInput, legacyImageUrl = '') => {
+  const collected = [];
+  const pushVal = (val) => {
+    if (Array.isArray(val)) {
+      val.forEach(pushVal);
+      return;
+    }
+    if (typeof val !== 'string') return;
+    const trimmed = val.trim();
+    if (!trimmed) return;
+    if (trimmed.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) {
+          parsed.forEach(pushVal);
+          return;
+        }
+      } catch { /* treat as plain string */ }
+    }
+    const clean = sanitizeImageUrl(trimmed);
+    if (clean && !collected.includes(clean)) {
+      collected.push(clean);
+    }
+  };
+  pushVal(imageUrlsInput);
+  pushVal(legacyImageUrl);
+  return {
+    imageUrls: collected,
+    imageUrl: collected[0] || '',
+  };
+};
+
 const mapEquipmentFromDb = (row) => {
   const name = row.equipment_name;
   const type = row.equipment_type || 'Machinery';
   const physicalLocation = row.physical_location || 'Central Yard';
   const status = row.operational_status || 'Operational';
+  const { imageUrls, imageUrl } = normalizeEquipmentImages(row.image_urls, row.image_url);
   return {
     id: row.equipment_id,
     name,
@@ -232,7 +280,8 @@ const mapEquipmentFromDb = (row) => {
     project: row.assigned_project || '-',
     operator: row.operator_name || '-',
     lastService: row.last_service_date || '',
-    imageUrl: row.image_url || generateEquipmentImage(name, type, physicalLocation, status),
+    imageUrl,
+    imageUrls,
     updatedAt: row.updated_at || '',
   };
 };
@@ -277,6 +326,7 @@ const mapApprovalFromDb = (row) => ({
   category: row.category,
   qty: Number(row.quantity) || 0,
   price: Number(row.unit_price) || 0,
+  equipment: row.linked_equipment || '',
   status: row.approval_status || 'Pending',
   requestedAt: row.requested_at || '',
 });
@@ -412,12 +462,13 @@ export function AppProvider({ children }) {
   const { user, showToast } = useAuth();
   const [projects, setProjects] = useState(PROJECTS);
   const [projectTypes, setProjectTypes] = useState(() => loadJson(PROJECT_TYPES_STORAGE_KEY, INITIAL_PROJECT_TYPES));
+  const [equipmentTypes, setEquipmentTypes] = useState(() => loadJson(EQUIPMENT_TYPES_STORAGE_KEY, INITIAL_EQUIPMENT_TYPES));
   const [inventory, setInventory] = useState(INVENTORY);
   const [equipment, setEquipment] = useState(() =>
-    EQUIPMENT.map(e => ({
-      ...e,
-      imageUrl: e.imageUrl || generateEquipmentImage(e.name, e.type, e.physicalLocation, e.status),
-    }))
+    EQUIPMENT.map(e => {
+      const { imageUrls, imageUrl } = normalizeEquipmentImages(e.imageUrls, e.imageUrl);
+      return { ...e, imageUrl, imageUrls };
+    })
   );
   const [attendance, setAttendance] = useState(ATTENDANCE);
   const [checklist, setChecklist] = useState(SAFETY_CHECKLIST.map(i => ({ ...i, checked: false })));
@@ -441,6 +492,7 @@ export function AppProvider({ children }) {
   const [communication, setCommunication] = useState([]);
   const [companies, setCompanies] = useState([{ id: 1, company_id: 1, ...COMPANY }]);
   const [branches, setBranches] = useState(INITIAL_BRANCHES);
+  const activeBranchNames = useMemo(() => getActiveBranchNames(branches), [branches]);
   const [vendors, setVendors] = useState(INITIAL_VENDORS);
   const [systemAlerts, setSystemAlerts] = useState(INITIAL_SYSTEM_ALERTS);
   const [gantt] = useState(GANTT_DATA);
@@ -457,7 +509,7 @@ export function AppProvider({ children }) {
         wrkRes, cmpRes, projRes, galRes, wcRes,
         attRes, invRes, eqRes, chkRes, aptRes,
         commRes, payRes, salRes, appRes, ameRes, infRes, slotRes, enqRes, repRes,
-        brRes, venRes, alrRes, ptRes,
+        brRes, venRes, alrRes, ptRes, etRes,
       ] = await Promise.all([
         supabase.from('admin').select('admin_id, name, email, contact_no'),
         supabase.from('client').select('client_id, name, email, contact_no, address'),
@@ -488,6 +540,7 @@ export function AppProvider({ children }) {
         supabase.from('company_vendors').select('*').order('vendor_id'),
         supabase.from('system_alerts').select('*').order('alert_id'),
         supabase.from('project_types').select('*').order('type_id'),
+        supabase.from('equipment_types').select('*').order('type_id'),
       ]);
 
       const userHistoryMap = loadJson(USER_HISTORY_KEY, {});
@@ -546,6 +599,10 @@ export function AppProvider({ children }) {
       applySync('projectTypes', ptRes, mapProjectTypeFromDb, (list) => {
         setProjectTypes(list);
         saveJson(PROJECT_TYPES_STORAGE_KEY, list);
+      });
+      applySync('equipmentTypes', etRes, mapEquipmentTypeFromDb, (list) => {
+        setEquipmentTypes(list);
+        saveJson(EQUIPMENT_TYPES_STORAGE_KEY, list);
       });
       applySync('projects', projRes, mapProjectFromDb, setProjects);
       applySync('inventory', invRes, mapInventoryFromDb, setInventory);
@@ -616,6 +673,7 @@ export function AppProvider({ children }) {
     const channel = supabase
       .channel('infratrack-core-sync')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'project_types' }, () => refreshAll())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'equipment_types' }, () => refreshAll())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'project_management' }, () => refreshAll())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'manage_inventory' }, () => refreshAll())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'equipment_status' }, () => refreshAll())
@@ -1391,13 +1449,50 @@ export function AppProvider({ children }) {
   };
 
   const updateBranch = async (id, patch) => {
+    const target = branches.find(b => b.id === id);
     const clean = sanitizeObject(patch);
     const validationError = validateBranchFields(clean, true);
     if (validationError) {
       showToast?.(validationError, 'error');
       return { ok: false, error: validationError };
     }
+    const oldName = String(target?.name || '').trim();
+    const newName = String(clean.name || oldName).trim();
+    const nameChanged = Boolean(oldName && newName && oldName !== newName);
+
     setBranches(prev => prev.map(b => b.id === id ? { ...b, ...clean } : b));
+
+    if (nameChanged) {
+      const replaceLoc = (val) => (String(val || '').trim().toLowerCase() === oldName.toLowerCase() ? newName : val);
+      setProjects(prev => prev.map(p => (
+        String(p.site || '').trim().toLowerCase() === oldName.toLowerCase() ? { ...p, site: newName } : p
+      )));
+      setInventory(prev => prev.map(i => (
+        String(i.location || '').trim().toLowerCase() === oldName.toLowerCase() ? { ...i, location: newName } : i
+      )));
+      setPayments(prev => {
+        const next = prev.map(p => (
+          String(p.location || '').trim().toLowerCase() === oldName.toLowerCase() ? { ...p, location: newName } : p
+        ));
+        saveJson(PAYMENTS_STORAGE_KEY, next);
+        return next;
+      });
+      setVendors(prev => prev.map(v => (
+        String(v.site || '').trim().toLowerCase() === oldName.toLowerCase() ? { ...v, site: newName } : v
+      )));
+      setAmenities(prev => prev.map(a => (
+        String(a.location || '').trim().toLowerCase() === oldName.toLowerCase() ? { ...a, location: newName } : a
+      )));
+      setInfrastructure(prev => prev.map(inf => (
+        String(inf.site || '').trim().toLowerCase() === oldName.toLowerCase() ? { ...inf, site: newName } : inf
+      )));
+      setEquipment(prev => prev.map(eq => (
+        String(eq.physicalLocation || '').trim().toLowerCase() === oldName.toLowerCase()
+          ? { ...eq, physicalLocation: replaceLoc(eq.physicalLocation) }
+          : eq
+      )));
+    }
+
     if (!supabase) return { ok: true };
     const { data, error } = await supabase.from('company_branches').update({
       ...(clean.name !== undefined ? { branch_name: clean.name } : {}),
@@ -1409,6 +1504,18 @@ export function AppProvider({ children }) {
     }).eq('branch_id', id).select().single();
     if (error && !isMissingRelationError(error)) { showToast?.(error.message, 'error'); return { ok: false, error: error.message }; }
     if (data) setBranches(prev => prev.map(b => b.id === id ? mapBranchFromDb(data) : b));
+
+    if (nameChanged) {
+      await Promise.allSettled([
+        supabase.from('project_management').update({ site_location: newName }).eq('site_location', oldName),
+        supabase.from('manage_inventory').update({ site_location: newName }).eq('site_location', oldName),
+        supabase.from('payment_details').update({ site_location: newName }).eq('site_location', oldName),
+        supabase.from('vendors').update({ site_location: newName }).eq('site_location', oldName),
+        supabase.from('manage_amenities').update({ site_location: newName }).eq('site_location', oldName),
+        supabase.from('manage_infrastructure').update({ site_location: newName }).eq('site_location', oldName),
+        supabase.from('equipment_status').update({ physical_location: newName }).eq('physical_location', oldName),
+      ]);
+    }
     return { ok: true };
   };
 
@@ -1950,15 +2057,171 @@ export function AppProvider({ children }) {
     if (error && !isMissingRelationError(error)) showToast?.(error.message, 'error');
   };
 
-  // Equipment Status CRUD (Bidirectional + Location + Auto/Custom Images)
+  // Equipment Types CRUD (Admin-authorized, Bidirectional)
+  const addEquipmentType = async ({ name, description = '', isActive = true }) => {
+    const isAuthorizedAdmin = normalizeRole(user?.role) === ROLES.ADMIN || isPrimaryAdminEmail(user?.email);
+    if (!isAuthorizedAdmin) {
+      showToast?.('Only authorized administrators can add equipment types.', 'error');
+      return { ok: false, error: 'Unauthorized' };
+    }
+    const clean = sanitizeObject({ name, description });
+    const typeName = (clean.name || '').trim();
+    if (!typeName) {
+      showToast?.('Equipment type name is required.', 'error');
+      return { ok: false, error: 'Equipment type name is required.' };
+    }
+    if (equipmentTypes.some(t => t.name.toLowerCase() === typeName.toLowerCase())) {
+      showToast?.(`"${typeName}" equipment type already exists.`, 'error');
+      return { ok: false, error: 'Equipment type already exists.' };
+    }
+
+    const localEntry = {
+      id: Date.now(),
+      name: typeName,
+      description: (clean.description || '').trim(),
+      isActive: Boolean(isActive),
+      createdAt: new Date().toISOString(),
+    };
+
+    if (!supabase) {
+      setEquipmentTypes(prev => {
+        const next = [...prev, localEntry];
+        saveJson(EQUIPMENT_TYPES_STORAGE_KEY, next);
+        return next;
+      });
+      return { ok: true, data: localEntry };
+    }
+
+    const { data, error } = await supabase.from('equipment_types').insert({
+      type_name: localEntry.name,
+      description: localEntry.description,
+      is_active: localEntry.isActive,
+    }).select().single();
+
+    if (error) {
+      if (isMissingRelationError(error)) {
+        setEquipmentTypes(prev => {
+          const next = [...prev, localEntry];
+          saveJson(EQUIPMENT_TYPES_STORAGE_KEY, next);
+          return next;
+        });
+        return { ok: true, data: localEntry };
+      }
+      showToast?.(error.message, 'error');
+      return { ok: false, error: error.message };
+    }
+
+    const mapped = mapEquipmentTypeFromDb(data);
+    setEquipmentTypes(prev => {
+      const next = [...prev, mapped];
+      saveJson(EQUIPMENT_TYPES_STORAGE_KEY, next);
+      return next;
+    });
+    return { ok: true, data: mapped };
+  };
+
+  const updateEquipmentType = async (id, patch) => {
+    const isAuthorizedAdmin = normalizeRole(user?.role) === ROLES.ADMIN || isPrimaryAdminEmail(user?.email);
+    if (!isAuthorizedAdmin) {
+      showToast?.('Only authorized administrators can modify equipment types.', 'error');
+      return { ok: false, error: 'Unauthorized' };
+    }
+    const clean = sanitizeObject(patch);
+    const prevType = equipmentTypes.find(t => t.id === id);
+    const nextName = clean.name !== undefined ? clean.name.trim() : prevType?.name;
+    if (clean.name !== undefined && !nextName) {
+      showToast?.('Equipment type name is required.', 'error');
+      return { ok: false, error: 'Equipment type name is required.' };
+    }
+    if (
+      clean.name !== undefined &&
+      equipmentTypes.some(t => t.id !== id && t.name.toLowerCase() === nextName.toLowerCase())
+    ) {
+      showToast?.(`"${nextName}" equipment type already exists.`, 'error');
+      return { ok: false, error: 'Equipment type already exists.' };
+    }
+
+    setEquipmentTypes(prev => {
+      const next = prev.map(t => (t.id === id ? {
+        ...t,
+        ...(clean.name !== undefined ? { name: nextName } : {}),
+        ...(clean.description !== undefined ? { description: clean.description.trim() } : {}),
+        ...(patch.isActive !== undefined ? { isActive: Boolean(patch.isActive) } : {}),
+      } : t));
+      saveJson(EQUIPMENT_TYPES_STORAGE_KEY, next);
+      return next;
+    });
+
+    if (prevType && nextName && prevType.name !== nextName) {
+      setEquipment(prev => prev.map(e => (e.type === prevType.name ? { ...e, type: nextName } : e)));
+    }
+
+    if (!supabase) return { ok: true };
+
+    const dbPatch = {};
+    if (clean.name !== undefined) dbPatch.type_name = nextName;
+    if (clean.description !== undefined) dbPatch.description = clean.description.trim();
+    if (patch.isActive !== undefined) dbPatch.is_active = Boolean(patch.isActive);
+
+    const { data, error } = await supabase
+      .from('equipment_types')
+      .update(dbPatch)
+      .eq('type_id', id)
+      .select()
+      .single();
+
+    if (error && !isMissingRelationError(error)) {
+      showToast?.(error.message, 'error');
+      return { ok: false, error: error.message };
+    }
+
+    if (prevType && nextName && prevType.name !== nextName) {
+      await supabase
+        .from('equipment_status')
+        .update({ equipment_type: nextName })
+        .eq('equipment_type', prevType.name);
+    }
+
+    if (data) {
+      const mapped = mapEquipmentTypeFromDb(data);
+      setEquipmentTypes(prev => {
+        const next = prev.map(t => (t.id === id ? mapped : t));
+        saveJson(EQUIPMENT_TYPES_STORAGE_KEY, next);
+        return next;
+      });
+    }
+    return { ok: true };
+  };
+
+  const deleteEquipmentType = async (id) => {
+    const isAuthorizedAdmin = normalizeRole(user?.role) === ROLES.ADMIN || isPrimaryAdminEmail(user?.email);
+    if (!isAuthorizedAdmin) {
+      showToast?.('Only authorized administrators can delete equipment types.', 'error');
+      return { ok: false, error: 'Unauthorized' };
+    }
+    setEquipmentTypes(prev => {
+      const next = prev.filter(t => t.id !== id);
+      saveJson(EQUIPMENT_TYPES_STORAGE_KEY, next);
+      return next;
+    });
+    if (!supabase) return { ok: true };
+    const { error } = await supabase.from('equipment_types').delete().eq('type_id', id);
+    if (error && !isMissingRelationError(error)) {
+      showToast?.(error.message, 'error');
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
+  };
+
+  // Equipment Status CRUD (Bidirectional + Location + Multi-Photo Support)
   const addEquipment = async (eq) => {
+    const rawImages = normalizeEquipmentImages(eq?.imageUrls, eq?.imageUrl);
     const clean = sanitizeObject(eq);
     const name = clean.name;
     const type = clean.type || 'Machinery';
     const physicalLocation = clean.physicalLocation || clean.location || 'Central Yard';
     const status = clean.status || 'Operational';
     const lastService = clean.lastService || new Date().toISOString().split('T')[0];
-    const imageUrl = clean.imageUrl || generateEquipmentImage(name, type, physicalLocation, status);
 
     const localEq = {
       id: Date.now(),
@@ -1969,7 +2232,8 @@ export function AppProvider({ children }) {
       project: clean.project || '-',
       operator: clean.operator || '-',
       lastService,
-      imageUrl,
+      imageUrl: rawImages.imageUrl,
+      imageUrls: rawImages.imageUrls,
       updatedAt: new Date().toISOString(),
     };
 
@@ -1978,7 +2242,7 @@ export function AppProvider({ children }) {
       return { ok: true };
     }
 
-    const { data, error } = await supabase.from('equipment_status').insert({
+    const baseInsert = {
       equipment_name: localEq.name,
       equipment_type: localEq.type,
       physical_location: localEq.physicalLocation,
@@ -1987,8 +2251,21 @@ export function AppProvider({ children }) {
       operator_name: localEq.operator,
       last_service_date: localEq.lastService,
       image_url: localEq.imageUrl,
+      image_urls: localEq.imageUrls,
       updated_at: localEq.updatedAt,
-    }).select().single();
+    };
+
+    let { data, error } = await supabase.from('equipment_status').insert(baseInsert).select().single();
+
+    // Fallback if equipment_status.image_urls column is not yet migrated in DB
+    if (error && String(error.message || '').toLowerCase().includes('image_urls')) {
+      const legacyInsert = {
+        ...baseInsert,
+        image_url: localEq.imageUrls.length > 1 ? JSON.stringify(localEq.imageUrls) : localEq.imageUrl,
+      };
+      delete legacyInsert.image_urls;
+      ({ data, error } = await supabase.from('equipment_status').insert(legacyInsert).select().single());
+    }
 
     if (error) {
       if (isMissingRelationError(error)) {
@@ -2003,22 +2280,19 @@ export function AppProvider({ children }) {
   };
 
   const updateEquipment = async (id, patch) => {
+    const hasImagesPatch = patch && (patch.imageUrls !== undefined || patch.imageUrl !== undefined);
+    const rawImages = hasImagesPatch ? normalizeEquipmentImages(patch.imageUrls, patch.imageUrl) : null;
     const clean = sanitizeObject(patch);
-    const current = equipment.find(e => e.id === id);
-    const nextName = clean.name ?? current?.name ?? 'Equipment';
-    const nextType = clean.type ?? current?.type ?? 'Machinery';
-    const nextLoc = clean.physicalLocation ?? current?.physicalLocation ?? 'Central Yard';
-    const nextStatus = clean.status ?? current?.status ?? 'Operational';
 
-    const shouldRefreshSvg =
-      !clean.imageUrl &&
-      (!current?.imageUrl || current.imageUrl.startsWith('data:image/svg+xml'));
-    const nextImage =
-      clean.imageUrl !== undefined
-        ? (clean.imageUrl || generateEquipmentImage(nextName, nextType, nextLoc, nextStatus))
-        : (shouldRefreshSvg ? generateEquipmentImage(nextName, nextType, nextLoc, nextStatus) : current?.imageUrl);
-
-    setEquipment(prev => prev.map(e => e.id === id ? { ...e, ...clean, imageUrl: nextImage } : e));
+    setEquipment(prev => prev.map(e => (
+      e.id === id
+        ? {
+            ...e,
+            ...clean,
+            ...(rawImages ? { imageUrl: rawImages.imageUrl, imageUrls: rawImages.imageUrls } : {}),
+          }
+        : e
+    )));
     if (!supabase) return { ok: true };
 
     const dbPatch = { updated_at: new Date().toISOString() };
@@ -2029,9 +2303,22 @@ export function AppProvider({ children }) {
     if (clean.project !== undefined) dbPatch.assigned_project = clean.project;
     if (clean.operator !== undefined) dbPatch.operator_name = clean.operator;
     if (clean.lastService !== undefined) dbPatch.last_service_date = clean.lastService;
-    if (nextImage !== undefined) dbPatch.image_url = nextImage;
+    if (rawImages) {
+      dbPatch.image_url = rawImages.imageUrl;
+      dbPatch.image_urls = rawImages.imageUrls;
+    }
 
-    const { data, error } = await supabase.from('equipment_status').update(dbPatch).eq('equipment_id', id).select().single();
+    let { data, error } = await supabase.from('equipment_status').update(dbPatch).eq('equipment_id', id).select().single();
+
+    if (error && String(error.message || '').toLowerCase().includes('image_urls')) {
+      const legacyPatch = {
+        ...dbPatch,
+        image_url: rawImages && rawImages.imageUrls.length > 1 ? JSON.stringify(rawImages.imageUrls) : (rawImages?.imageUrl ?? ''),
+      };
+      delete legacyPatch.image_urls;
+      ({ data, error } = await supabase.from('equipment_status').update(legacyPatch).eq('equipment_id', id).select().single());
+    }
+
     if (error && !isMissingRelationError(error)) {
       showToast?.(error.message, 'error');
       return { ok: false };
@@ -2130,30 +2417,60 @@ export function AppProvider({ children }) {
   // Product Approvals CRUD
   const addProductApproval = async (item) => {
     const clean = sanitizeObject(item);
-    const localRec = { id: Date.now(), ...clean, qty: Number(clean.qty) || 1, price: Number(clean.price) || 0, status: clean.status || 'Pending' };
-    if (!supabase) { setProductApprovals(prev => [localRec, ...prev]); return; }
-    const { data, error } = await supabase.from('approval_of_products').insert({
+    const localRec = {
+      id: Date.now(),
+      ...clean,
+      qty: Number(clean.qty) || 1,
+      price: Number(clean.price) || 0,
+      equipment: clean.equipment || '',
+      status: clean.status || 'Pending',
+    };
+    if (!supabase) { setProductApprovals(prev => [localRec, ...prev]); return { ok: true }; }
+    const insertPayload = {
       product_name: clean.product,
       vendor_name: clean.vendor,
       category: clean.category || 'Cement',
       quantity: localRec.qty,
       unit_price: localRec.price,
+      linked_equipment: localRec.equipment,
       approval_status: localRec.status,
-    }).select().single();
+    };
+    let { data, error } = await supabase.from('approval_of_products').insert(insertPayload).select().single();
+    if (error && String(error.message || '').toLowerCase().includes('linked_equipment')) {
+      const legacyPayload = { ...insertPayload };
+      delete legacyPayload.linked_equipment;
+      ({ data, error } = await supabase.from('approval_of_products').insert(legacyPayload).select().single());
+    }
     if (error) {
-      if (isMissingRelationError(error)) { setProductApprovals(prev => [localRec, ...prev]); return; }
-      showToast?.(error.message, 'error'); return;
+      if (isMissingRelationError(error)) { setProductApprovals(prev => [localRec, ...prev]); return { ok: true }; }
+      showToast?.(error.message, 'error'); return { ok: false };
     }
     if (data) setProductApprovals(prev => [mapApprovalFromDb(data), ...prev]);
+    return { ok: true };
   };
 
   const updateProductApproval = async (id, patch) => {
     const clean = sanitizeObject(patch);
     setProductApprovals(prev => prev.map(p => p.id === id ? { ...p, ...clean } : p));
-    if (!supabase) return;
-    await supabase.from('approval_of_products').update({
-      ...(clean.status ? { approval_status: clean.status } : {}),
-    }).eq('approval_id', id);
+    if (!supabase) return { ok: true };
+    const dbPatch = {};
+    if (clean.product !== undefined) dbPatch.product_name = clean.product;
+    if (clean.vendor !== undefined) dbPatch.vendor_name = clean.vendor;
+    if (clean.category !== undefined) dbPatch.category = clean.category;
+    if (clean.qty !== undefined) dbPatch.quantity = Number(clean.qty) || 1;
+    if (clean.price !== undefined) dbPatch.unit_price = Number(clean.price) || 0;
+    if (clean.equipment !== undefined) dbPatch.linked_equipment = clean.equipment;
+    if (clean.status !== undefined) dbPatch.approval_status = clean.status;
+    let { data, error } = await supabase.from('approval_of_products').update(dbPatch).eq('approval_id', id).select().single();
+    if (error && String(error.message || '').toLowerCase().includes('linked_equipment')) {
+      const legacyPatch = { ...dbPatch };
+      delete legacyPatch.linked_equipment;
+      ({ data, error } = await supabase.from('approval_of_products').update(legacyPatch).eq('approval_id', id).select().single());
+    }
+    if (!error && data) {
+      setProductApprovals(prev => prev.map(p => p.id === id ? mapApprovalFromDb(data) : p));
+    }
+    return { ok: !error };
   };
 
   const deleteProductApproval = async (id) => {
@@ -2560,6 +2877,7 @@ export function AppProvider({ children }) {
       projectTypes, addProjectType, updateProjectType, deleteProjectType,
       inventory, addInventoryItem, updateInventoryItem, deleteInventoryItem,
       equipment, setEquipment, addEquipment, updateEquipment, deleteEquipment,
+      equipmentTypes, addEquipmentType, updateEquipmentType, deleteEquipmentType,
       attendance,
       checklist, toggleCheck, addChecklistItem,
       enquiries, addEnquiry, updateEnquiry,
@@ -2580,7 +2898,7 @@ export function AppProvider({ children }) {
       workCompletion, communication,
       companyInfo, updateCompanyInfo,
       companies, addCompany, updateCompany, deleteCompany,
-      branches, addBranch, updateBranch, deleteBranch,
+      branches, activeBranchNames, addBranch, updateBranch, deleteBranch,
       vendors, addVendor, updateVendor, deleteVendor,
       systemAlerts, addSystemAlert, updateSystemAlert, deleteSystemAlert,
       gantt,

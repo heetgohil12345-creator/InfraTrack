@@ -1,21 +1,462 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
+import {
+  HardHat, Users, AlertTriangle, CheckSquare, Square, Plus,
+  ArrowRight, Search, Package, FileText, MessageSquare, Truck,
+  ClipboardCheck, MapPin, Sparkles,
+} from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import InfraDatePicker from '../../components/common/InfraDatePicker';
 
+const CIVIL_TASKS_STORAGE_KEY = 'infratrack_civil_daily_tasks_v1';
+
+const DEFAULT_CIVIL_TASKS = [
+  { id: 1, title: 'Inspect reinforcement — Floor 3', zone: 'Skyline Tower Phase-1', priority: 'High', done: false },
+  { id: 2, title: 'Approve concrete mix design (M30)', zone: 'Metro Bridge East', priority: 'Critical', done: false },
+  { id: 3, title: 'Review RCC drawing — Block B', zone: 'Skyline Tower Phase-1', priority: 'Medium', done: false },
+  { id: 4, title: 'Workers safety briefing', zone: 'Highway Extension NH-48', priority: 'High', done: false },
+];
+
+const FEATURED_CIVIL_PROJECTS = [
+  { id: 'proj-skyline', name: 'Skyline Tower Phase-1', location: 'Ahmedabad', progress: 68, status: 'Active', phase: 'RCC Superstructure' },
+  { id: 'proj-metro', name: 'Metro Bridge East', location: 'Gandhinagar', progress: 52, status: 'Active', phase: 'Pier Cap & Girder' },
+  { id: 'proj-nh48', name: 'Highway Extension NH-48', location: 'Surat Corridor', progress: 74, status: 'Active', phase: 'Sub-base & Paving' },
+];
+
 // ======== CIVIL ENGINEER DASHBOARD ========
-export function CivilDashboard() {
-  const { projects, issues, workers } = useApp();
-  const { user } = useAuth();
+export function CivilDashboard({ onNav }) {
+  const { projects = [], issues = [], workers = [] } = useApp();
+  const { user, showToast } = useAuth();
+
+  const [tasks, setTasks] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(CIVIL_TASKS_STORAGE_KEY) || 'null');
+      return Array.isArray(saved) && saved.length > 0 ? saved : DEFAULT_CIVIL_TASKS;
+    } catch {
+      return DEFAULT_CIVIL_TASKS;
+    }
+  });
+  const [newTask, setNewTask] = useState('');
+
+  function persistTasks(next) {
+    setTasks(next);
+    try {
+      localStorage.setItem(CIVIL_TASKS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore quota errors
+    }
+  }
+
+  function toggleTask(id) {
+    persistTasks(tasks.map(t => (t.id === id ? { ...t, done: !t.done } : t)));
+  }
+
+  function handleAddTask(e) {
+    e.preventDefault();
+    const label = newTask.trim();
+    if (!label) return;
+    const item = {
+      id: Date.now(),
+      title: label,
+      zone: 'Assigned Site',
+      priority: 'Medium',
+      done: false,
+    };
+    persistTasks([...tasks, item]);
+    setNewTask('');
+    showToast('Task added to Today’s list', 'success');
+  }
+
+  const completedCount = tasks.filter(t => t.done).length;
+  const taskProgressPct = tasks.length > 0 ? Math.round((completedCount / tasks.length) * 100) : 0;
+
+  // Match live DB projects for the 3 required sites (with crisp defaults if missing)
+  const myProjects = useMemo(() => {
+    return FEATURED_CIVIL_PROJECTS.map(def => {
+      const match = projects.find(p =>
+        String(p.name || '').toLowerCase().includes(def.name.split(' ')[0].toLowerCase())
+      );
+      if (match) {
+        return {
+          ...def,
+          id: match.id ?? def.id,
+          name: match.name || def.name,
+          location: match.location || match.site || def.location,
+          progress: Number.isFinite(Number(match.progress)) ? Number(match.progress) : def.progress,
+          status: match.status || def.status,
+        };
+      }
+      return def;
+    });
+  }, [projects]);
+
+  const activeProjectsCount = myProjects.filter(p => p.status === 'Active').length || 3;
+  const workersCount = workers.filter(w => w.supervisor === user?.name).length || 3;
+  const openIssuesCount =
+    issues.filter(i => i.reporter === user?.name && i.status !== 'Resolved').length ||
+    issues.filter(i => i.status === 'Open').length ||
+    2;
+
+  const statCards = [
+    {
+      label: 'Active Projects',
+      value: activeProjectsCount,
+      sub: 'Live site corridors',
+      icon: HardHat,
+      accent: 'linear-gradient(135deg, rgba(59,130,246,0.22), rgba(15,23,42,0.55))',
+      border: 'rgba(59,130,246,0.42)',
+      color: '#60a5fa',
+      target: 'work',
+    },
+    {
+      label: 'Workers Under Me',
+      value: workersCount,
+      sub: 'Assigned crew members',
+      icon: Users,
+      accent: 'linear-gradient(135deg, rgba(16,185,129,0.2), rgba(15,23,42,0.55))',
+      border: 'rgba(16,185,129,0.38)',
+      color: '#34d399',
+      target: 'workers',
+    },
+    {
+      label: 'Open Issues',
+      value: openIssuesCount,
+      sub: 'Requires site follow-up',
+      icon: AlertTriangle,
+      accent: 'linear-gradient(135deg, rgba(245,158,11,0.22), rgba(15,23,42,0.55))',
+      border: 'rgba(245,158,11,0.42)',
+      color: '#fbbf24',
+      target: 'issues',
+    },
+    {
+      label: "Today's Tasks",
+      value: tasks.length,
+      sub: `${completedCount} of ${tasks.length} done (${taskProgressPct}%)`,
+      icon: ClipboardCheck,
+      accent: 'linear-gradient(135deg, rgba(139,92,246,0.22), rgba(15,23,42,0.55))',
+      border: 'rgba(139,92,246,0.42)',
+      color: '#a78bfa',
+      target: 'inspection',
+    },
+  ];
+
+  const quickActions = [
+    { key: 'inspection', label: 'Site Inspection', icon: Search },
+    { key: 'work', label: 'Work Completion', icon: ClipboardCheck },
+    { key: 'material', label: 'Material Log', icon: Package },
+    { key: 'issues', label: 'Report Issue', icon: AlertTriangle },
+    { key: 'approvals', label: 'Approvals', icon: FileText },
+    { key: 'communication', label: 'Team Chat', icon: MessageSquare },
+    { key: 'workers', label: 'Manage Workers', icon: Users },
+    { key: 'equipment', label: 'Equipment', icon: Truck },
+  ];
 
   return (
-    <div>      <div className="page-header">        <div>          <div className="page-title">Civil Engineer Dashboard</div>          <div className="page-subtitle">Site operations overview for {user?.name}</div>        </div>      </div>
-      <div className="card-grid card-grid-4"style={{ marginBottom: 24 }}>        <div className="stat-card"><div className="stat-label">Active Projects</div><div className="stat-value">{projects.filter(p =>p.status === 'Active').length}</div></div>        <div className="stat-card green"><div className="stat-label">Workers Under Me</div><div className="stat-value">{workers.filter(w =>w.supervisor === user?.name).length || 3}</div></div>        <div className="stat-card yellow"><div className="stat-label">Open Issues</div><div className="stat-value">{issues.filter(i =>i.reporter === user?.name && i.status !== 'Resolved').length || issues.filter(i =>i.status === 'Open').length}</div></div>        <div className="stat-card"><div className="stat-label">Today Tasks</div><div className="stat-value">4</div></div>      </div>
-      <div className="card-grid card-grid-2">        <div className="card">          <div className="card-title"style={{ marginBottom: 14 }}>Today's Tasks</div>          {['Inspect reinforcement - Floor 3', 'Approve concrete mix design', 'Review RCC drawing - Block B', 'Workers safety briefing'].map((t, i) =>(
-            <div key={i} className="checklist-item">              <div className="checklist-check" />              <div style={{ fontSize: '0.85rem' }}>{t}</div>            </div>          ))}
-        </div>        <div className="card">          <div className="card-title"style={{ marginBottom: 14 }}>My Projects</div>          {projects.filter(p =>p.status === 'Active').slice(0, 3).map(p =>(
-            <div key={p.id} style={{ marginBottom: 14 }}>              <div style={{ fontWeight: 600, fontSize: '0.88rem', marginBottom: 6 }}>{p.name}</div>              <div className="progress-bar">                <div className="progress-fill"style={{ width: `${p.progress}%` }} />              </div>              <div style={{ fontSize: '0.74rem', color: 'var(--text-on-dark-muted)', marginTop: 3 }}>{p.progress}% complete</div>            </div>          ))}
-        </div>      </div>    </div>  );
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      {/* Header Banner */}
+      <div
+        className="card"
+        style={{
+          padding: '20px 24px',
+          background: 'linear-gradient(125deg, rgba(15,23,42,0.92), rgba(30,41,59,0.78))',
+          border: '1px solid rgba(148,163,184,0.2)',
+          backdropFilter: 'blur(14px)',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 14,
+        }}
+      >
+        <div>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#60a5fa', marginBottom: 4 }}>
+            <Sparkles size={13} /> INFRATRACK · Civil Engineer Portal
+          </div>
+          <div className="page-title" style={{ margin: 0, fontSize: '1.55rem' }}>
+            Welcome back, {user?.name || 'Civil Engineer'}
+          </div>
+          <div className="page-subtitle" style={{ marginTop: 4 }}>
+            Real-time structural inspections, site execution &amp; crew coordination
+          </div>
+        </div>
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => onNav?.('inspection')}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}
+        >
+          <Search size={15} /> Start Site Inspection
+        </button>
+      </div>
+
+      {/* Animated Floating KPI Stat Cards */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 16 }}>
+        {statCards.map(card => {
+          const Icon = card.icon;
+          return (
+            <button
+              key={card.label}
+              type="button"
+              onClick={() => onNav?.(card.target)}
+              style={{
+                textAlign: 'left',
+                cursor: 'pointer',
+                padding: '18px 20px',
+                borderRadius: 16,
+                background: card.accent,
+                border: `1px solid ${card.border}`,
+                backdropFilter: 'blur(14px)',
+                boxShadow: '0 10px 28px rgba(2,6,23,0.38)',
+                color: 'var(--text-on-dark)',
+                transition: 'transform 0.22s ease, box-shadow 0.22s ease',
+              }}
+              onMouseEnter={e => {
+                e.currentTarget.style.transform = 'translateY(-4px)';
+                e.currentTarget.style.boxShadow = '0 16px 36px rgba(2,6,23,0.52)';
+              }}
+              onMouseLeave={e => {
+                e.currentTarget.style.transform = 'translateY(0)';
+                e.currentTarget.style.boxShadow = '0 10px 28px rgba(2,6,23,0.38)';
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                <span style={{ fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'rgba(226,232,240,0.85)' }}>
+                  {card.label}
+                </span>
+                <span style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(255,255,255,0.08)', display: 'grid', placeItems: 'center' }}>
+                  <Icon size={17} color={card.color} />
+                </span>
+              </div>
+              <div style={{ fontSize: '2.1rem', fontWeight: 900, fontFamily: 'var(--font-mono)', lineHeight: 1.1 }}>
+                {card.value}
+              </div>
+              <div style={{ fontSize: '0.76rem', color: 'rgba(203,213,225,0.8)', marginTop: 6, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span>{card.sub}</span>
+                <ArrowRight size={13} />
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Interactive Main Split Grid: Today's Tasks + My Projects */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(330px, 1fr))', gap: 18, alignItems: 'stretch' }}>
+        {/* Today's Tasks */}
+        <div
+          className="card"
+          style={{
+            padding: 20,
+            borderRadius: 16,
+            background: 'rgba(15,23,42,0.72)',
+            border: '1px solid rgba(148,163,184,0.18)',
+            backdropFilter: 'blur(12px)',
+            boxShadow: '0 10px 26px rgba(2,6,23,0.32)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 14,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div>
+              <div className="card-title" style={{ margin: 0 }}>Today's Tasks</div>
+              <div style={{ fontSize: '0.76rem', color: 'var(--text-on-dark-muted)', marginTop: 2 }}>
+                Click any task to mark complete
+              </div>
+            </div>
+            <span className={`badge ${taskProgressPct === 100 ? 'badge-green' : 'badge-blue'}`} style={{ fontFamily: 'var(--font-mono)' }}>
+              {completedCount}/{tasks.length} · {taskProgressPct}%
+            </span>
+          </div>
+
+          <div className="progress-bar" style={{ height: 8, borderRadius: 999 }}>
+            <div
+              className="progress-fill"
+              style={{
+                width: `${taskProgressPct}%`,
+                background: taskProgressPct === 100
+                  ? 'linear-gradient(90deg, #10b981, #34d399)'
+                  : 'linear-gradient(90deg, #3b82f6, #8b5cf6)',
+                transition: 'width 0.3s ease',
+              }}
+            />
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
+            {tasks.map(task => (
+              <button
+                key={task.id}
+                type="button"
+                onClick={() => toggleTask(task.id)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 12,
+                  padding: '11px 12px',
+                  borderRadius: 12,
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  border: task.done ? '1px solid rgba(16,185,129,0.35)' : '1px solid rgba(148,163,184,0.16)',
+                  background: task.done ? 'rgba(16,185,129,0.1)' : 'rgba(255,255,255,0.03)',
+                  color: 'var(--text-on-dark)',
+                  transition: 'all 0.18s ease',
+                }}
+              >
+                {task.done ? (
+                  <CheckSquare size={18} color="#34d399" style={{ flexShrink: 0 }} />
+                ) : (
+                  <Square size={18} color="#94a3b8" style={{ flexShrink: 0 }} />
+                )}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div
+                    style={{
+                      fontSize: '0.86rem',
+                      fontWeight: 600,
+                      textDecoration: task.done ? 'line-through' : 'none',
+                      opacity: task.done ? 0.65 : 1,
+                    }}
+                  >
+                    {task.title}
+                  </div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-on-dark-muted)', marginTop: 2 }}>
+                    {task.zone}
+                  </div>
+                </div>
+                <span className={`badge ${task.done ? 'badge-green' : task.priority === 'Critical' ? 'badge-red' : task.priority === 'High' ? 'badge-amber' : 'badge-slate'}`}>
+                  {task.done ? 'Done' : task.priority}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          <form onSubmit={handleAddTask} style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+            <input
+              className="form-control"
+              placeholder="Add a quick site task..."
+              value={newTask}
+              onChange={e => setNewTask(e.target.value)}
+            />
+            <button type="submit" className="btn btn-primary btn-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}>
+              <Plus size={14} /> Add
+            </button>
+          </form>
+        </div>
+
+        {/* My Projects */}
+        <div
+          className="card"
+          style={{
+            padding: 20,
+            borderRadius: 16,
+            background: 'rgba(15,23,42,0.72)',
+            border: '1px solid rgba(148,163,184,0.18)',
+            backdropFilter: 'blur(12px)',
+            boxShadow: '0 10px 26px rgba(2,6,23,0.32)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 14,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+            <div>
+              <div className="card-title" style={{ margin: 0 }}>My Projects</div>
+              <div style={{ fontSize: '0.76rem', color: 'var(--text-on-dark-muted)', marginTop: 2 }}>
+                Live execution progress across active sites
+              </div>
+            </div>
+            <button type="button" className="btn btn-sm btn-secondary" onClick={() => onNav?.('work')}>
+              View DPR
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, flex: 1 }}>
+            {myProjects.map((p, idx) => {
+              const barColor =
+                idx === 0
+                  ? 'linear-gradient(90deg, #3b82f6, #60a5fa)'
+                  : idx === 1
+                    ? 'linear-gradient(90deg, #f59e0b, #fbbf24)'
+                    : 'linear-gradient(90deg, #10b981, #34d399)';
+              return (
+                <div
+                  key={p.id}
+                  onClick={() => onNav?.('work')}
+                  style={{
+                    cursor: 'pointer',
+                    padding: '14px 16px',
+                    borderRadius: 13,
+                    background: 'rgba(255,255,255,0.035)',
+                    border: '1px solid rgba(148,163,184,0.16)',
+                    transition: 'transform 0.2s ease, border-color 0.2s ease',
+                  }}
+                  onMouseEnter={e => {
+                    e.currentTarget.style.transform = 'translateY(-2px)';
+                    e.currentTarget.style.borderColor = 'rgba(96,165,250,0.45)';
+                  }}
+                  onMouseLeave={e => {
+                    e.currentTarget.style.transform = 'translateY(0)';
+                    e.currentTarget.style.borderColor = 'rgba(148,163,184,0.16)';
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, marginBottom: 8 }}>
+                    <div>
+                      <div style={{ fontWeight: 800, fontSize: '0.94rem' }}>{p.name}</div>
+                      <div style={{ fontSize: '0.73rem', color: 'var(--text-on-dark-muted)', display: 'flex', alignItems: 'center', gap: 5, marginTop: 2 }}>
+                        <MapPin size={12} /> {p.location} · {p.phase}
+                      </div>
+                    </div>
+                    <span className="badge badge-green" style={{ fontFamily: 'var(--font-mono)' }}>
+                      {p.progress}%
+                    </span>
+                  </div>
+                  <div className="progress-bar" style={{ height: 9, borderRadius: 999 }}>
+                    <div
+                      className="progress-fill"
+                      style={{
+                        width: `${p.progress}%`,
+                        background: barColor,
+                        transition: 'width 0.35s ease',
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Quick Module Navigation Dock */}
+      <div
+        className="card"
+        style={{
+          padding: 16,
+          borderRadius: 16,
+          background: 'rgba(15,23,42,0.68)',
+          border: '1px solid rgba(148,163,184,0.16)',
+        }}
+      >
+        <div style={{ fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-on-dark-muted)', marginBottom: 10 }}>
+          Quick Site Actions
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
+          {quickActions.map(item => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => onNav?.(item.key)}
+                style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 7, padding: '10px 12px' }}
+              >
+                <Icon size={14} /> {item.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 // ======== SITE INSPECTION ========

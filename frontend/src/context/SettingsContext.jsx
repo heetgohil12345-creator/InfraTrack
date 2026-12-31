@@ -54,6 +54,12 @@ export const DEFAULT_WORKFLOWS = {
   autoPayrollEnabled: true,
   autoPayrollDay: 7,
   attendanceDefaultCheckIn: '09:00 AM',
+  enforceAttendanceTimeWindow: true,
+  attendanceCheckInStart: '07:00',
+  attendanceCheckInEnd: '11:00',
+  attendanceLateAfter: '09:30',
+  attendanceCheckOutStart: '16:00',
+  attendanceCheckOutEnd: '21:00',
   strictAlphaSafetyGuidelines: true,
   defaultReportDateMode: 'single',
 };

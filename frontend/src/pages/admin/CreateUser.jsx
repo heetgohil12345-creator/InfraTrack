@@ -29,7 +29,7 @@ import ValidationHint from '../../components/common/ValidationHint';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import BrandMark from '../../components/common/BrandMark';
 import ManageSalaries from './ManageSalaries';
-import EmployeeAttendance from './EmployeeAttendance';
+import TeamAttendance from '../common/TeamAttendance';
 
 const ROLE_EMAIL_SUFFIX_MAP = {
   admin: 'admin',
@@ -691,7 +691,7 @@ export default function CreateUser({ initialTab = 'staff' }) {
           onClick={() => setActiveTab('attendance')}
           style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}
         >
-          <Calendar size={15} /> Employee Attendance
+          <Calendar size={15} /> Team Attendance
         </button>
         <button
           type="button"
@@ -706,7 +706,7 @@ export default function CreateUser({ initialTab = 'staff' }) {
       {activeTab === 'salaries' ? (
         <ManageSalaries embedded />
       ) : activeTab === 'attendance' ? (
-        <EmployeeAttendance />
+        <TeamAttendance embedded />
       ) : (
         <>
           <div style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap', alignItems: 'center' }}>

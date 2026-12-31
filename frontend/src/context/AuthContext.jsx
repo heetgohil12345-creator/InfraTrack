@@ -67,7 +67,7 @@ async function fetchProfileForAuthUser(authUser) {
     // 1. Primary source of truth: canonical public.profiles table linked to auth.users(id)
     let { data: profileRow, error: profileErr } = await supabase
       .from('profiles')
-      .select('id, email, name, role, contact_no, department, avatar, is_active')
+      .select('id, email, name, role, contact_no, department, avatar, is_active, status')
       .eq('id', authUser.id)
       .maybeSingle();
 
@@ -83,7 +83,8 @@ async function fetchProfileForAuthUser(authUser) {
 
     let resolvedProfile = null;
     if (!profileErr && profileRow) {
-      if (profileRow.is_active === false) {
+      const normalizedStatus = String(profileRow.status || 'active').toLowerCase();
+      if (profileRow.is_active === false || normalizedStatus === 'inactive' || normalizedStatus === 'suspended') {
         return { deactivated: true, email: emailLower };
       }
       const role = normalizeRole(profileRow.role);
@@ -397,7 +398,15 @@ export function AuthProvider({ children }) {
     return { ok: true, role: profile?.role, redirectTo: getDashboardPathForRole(profile?.role) };
   }, []);
 
-  const registerClient = useCallback(async ({ name, email, password, phone, address }) => {
+  const registerClient = useCallback(async () => {
+    return {
+      ok: false,
+      error: 'Public client sign-up is disabled. Please contact your Administrator to provision an account.',
+    };
+  }, []);
+
+  // eslint-disable-next-line no-unused-vars
+  const _disabledLegacyRegister = useCallback(async ({ name, email, password, phone, address }) => {
     if (!supabase) {
       return {
         ok: false,
@@ -539,8 +548,23 @@ export function AuthProvider({ children }) {
       });
       if (error) {
         const msg = error.message || 'Unable to send password reset email.';
+        if (/email rate limit exceeded|over_email_send_rate_limit/i.test(msg)) {
+          return {
+            ok: false,
+            rateLimited: true,
+            retryAfterSec: 60,
+            error: 'Supabase built-in email limit reached (free tier allows only a few reset emails per hour). Check Inbox/Spam for an earlier email, wait before retrying, or configure custom SMTP in Supabase Auth Settings.',
+          };
+        }
         if (/rate limit|too many|security purposes/i.test(msg)) {
-          return { ok: false, error: 'Too many reset requests. Please wait a minute before trying again.' };
+          const matchSec = msg.match(/(\d+)\s*second/i);
+          const waitSec = matchSec ? Number(matchSec[1]) : 60;
+          return {
+            ok: false,
+            rateLimited: true,
+            retryAfterSec: waitSec,
+            error: `Too many reset requests. Please wait ${waitSec} seconds before trying again (and check your Spam/Junk folder for an email already sent).`,
+          };
         }
         return { ok: false, error: msg };
       }

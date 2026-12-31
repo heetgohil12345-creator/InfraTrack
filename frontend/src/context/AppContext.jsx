@@ -27,6 +27,376 @@ const ISSUES_STORAGE_KEY = 'infratrack_issues_v2';
 const ISSUE_NOTIFS_STORAGE_KEY = 'infratrack_issue_notifications_v1';
 const EQUIPMENT_TYPES_STORAGE_KEY = 'infratrack_equipment_types_v1';
 const SAFETY_AUDIT_LOGS_STORAGE_KEY = 'infratrack_safety_audit_logs_v1';
+const TEAM_ATTENDANCE_STORAGE_KEY = 'infratrack_team_attendance_v2';
+const APPROVAL_REQUESTS_STORAGE_KEY = 'infratrack_approvals_v2';
+const CHAT_MESSAGES_STORAGE_KEY = 'infratrack_team_chat_v2';
+const INSPECTIONS_STORAGE_KEY = 'infratrack_inspections_v1';
+const INSPECTION_ZONES_STORAGE_KEY = 'infratrack_inspection_zones_v1';
+const PROJECT_UPDATES_STORAGE_KEY = 'infratrack_project_updates_v1';
+const WORK_COMPLETION_STORAGE_KEY = 'infratrack_work_completion_v1';
+const MATERIAL_CONSUMPTION_STORAGE_KEY = 'infratrack_material_consumption_v1';
+const WORKER_LOGS_STORAGE_KEY = 'infratrack_worker_logs_v1';
+const WORKERS_STORAGE_KEY = 'infratrack_workers_store_v1';
+const PURCHASE_ORDERS_STORAGE_KEY = 'infratrack_purchase_orders_v1';
+
+const INITIAL_PURCHASE_ORDERS = [
+  { id: 1, po_number: 'PO-2026-201', project_id: 1, projectName: 'Skyline Tower Phase-1', material_name: 'OPC 53 Cement (Ambuja)', category: 'Material', quantity: 500, unit: 'Bags', unit_price: 395, gst_rate: 18, total_amount: 233050, supplier_name: 'Ambuja Cement', order_date: '2026-12-28', status: 'Delivered', created_by: 'Sneha Mehta' },
+  { id: 2, po_number: 'PO-2026-202', project_id: 2, projectName: 'Metro Bridge East', material_name: 'TMT Steel Rebar 16mm', category: 'Material', quantity: 10, unit: 'MT', unit_price: 62000, gst_rate: 18, total_amount: 731600, supplier_name: 'Tata Steel', order_date: '2026-12-29', status: 'In Transit', created_by: 'Sneha Mehta' },
+  { id: 3, po_number: 'PO-2026-203', project_id: 3, projectName: 'Highway Extension NH-48', material_name: 'Hydraulic Vibrator Roller', category: 'Equipment', quantity: 2, unit: 'Units', unit_price: 145000, gst_rate: 18, total_amount: 342200, supplier_name: 'Apex Heavy Rentals', order_date: '2026-12-30', status: 'Ordered', created_by: 'Sneha Mehta' },
+];
+
+const calcHoursAndWage = (punchIn, punchOut, dailyRate) => {
+  const rate = Math.max(0, Number(dailyRate) || 650);
+  if (!punchIn || !punchOut) return { hours: 0, wage: 0 };
+  const toMin = (t) => {
+    const m = String(t).match(/(\d{1,2}):(\d{2})/);
+    if (!m) return null;
+    return Number(m[1]) * 60 + Number(m[2]);
+  };
+  const a = toMin(punchIn);
+  const b = toMin(punchOut);
+  if (a === null || b === null || b <= a) return { hours: 8, wage: Math.round(rate) };
+  const hours = Math.round(((b - a) / 60) * 100) / 100;
+  const wage = Math.round((hours / 8) * rate);
+  return { hours, wage };
+};
+
+const INITIAL_WORKER_LOGS = [
+  { id: 'wl-1', worker_id: 1, workerName: 'Ram Singh', trade: 'Mason', log_date: '2026-12-30', punch_in: '08:00', punch_out: '16:30', hours_worked: 8.5, daily_rate_snapshot: 750, generated_wage: 797, status: 'Present', logged_by: 'Ravi Kumar' },
+  { id: 'wl-2', worker_id: 2, workerName: 'Mohan Patel', trade: 'Carpenter', log_date: '2026-12-30', punch_in: '08:15', punch_out: '16:15', hours_worked: 8, daily_rate_snapshot: 800, generated_wage: 800, status: 'Present', logged_by: 'Ravi Kumar' },
+];
+
+const INITIAL_MATERIAL_CONSUMPTION = [
+  { id: 1, project_id: 1, projectName: 'Skyline Tower Phase-1', material_name: 'OPC 53 Cement (Ambuja)', quantity: 45, unit: 'Bags', vendor_name: 'Ambuja Cement', purpose: 'Column casting Block A', log_date: '2026-12-30', status: 'Verified', entered_by: 'Ravi Kumar', entered_role: 'civil', verified_by: 'Heet Gohil' },
+  { id: 2, project_id: 1, projectName: 'Skyline Tower Phase-1', material_name: 'TMT Steel Rebar 16mm', quantity: 1.2, unit: 'MT', vendor_name: 'Tata Steel', purpose: 'Roof slab reinforcement', log_date: '2026-12-30', status: 'Pending', entered_by: 'Ravi Kumar', entered_role: 'civil', verified_by: '' },
+  { id: 3, project_id: 2, projectName: 'Metro Bridge East', material_name: 'River Sand', quantity: 12, unit: 'Cu.M', vendor_name: 'Stone Quarry', purpose: 'Masonry mortar mix', log_date: '2026-12-29', status: 'Verified', entered_by: 'Ravi Kumar', entered_role: 'civil', verified_by: 'Project Manager' },
+];
+
+const INITIAL_WORK_COMPLETION = [
+  {
+    id: 1,
+    project_id: 1,
+    projectName: 'Skyline Tower Phase-1',
+    phase: 'RCC',
+    activity: 'RCC Column Casting — C3, C4, C5',
+    unit: 'Cu.M',
+    planned: 12,
+    achieved: 10,
+    date: '2026-12-30',
+    completed: false,
+    remarks: 'Curing scheduled tomorrow morning',
+    proofUrls: [],
+    inspectorId: 'CE-001',
+    inspectorName: 'Ravi Kumar',
+    geoStamp: '23.0225° N, 72.5714° E',
+    updatedAt: '2026-12-30T09:15:00.000Z',
+  },
+  {
+    id: 2,
+    project_id: 2,
+    projectName: 'Metro Bridge East',
+    phase: 'Brickwork',
+    activity: 'Parapet & Retaining Wall Masonry',
+    unit: 'Sq.M',
+    planned: 80,
+    achieved: 80,
+    date: '2026-12-30',
+    completed: true,
+    remarks: 'Completed & verified by Civil Lead',
+    proofUrls: [],
+    inspectorId: 'CE-001',
+    inspectorName: 'Ravi Kumar',
+    geoStamp: '23.2156° N, 72.6369° E',
+    updatedAt: '2026-12-30T11:30:00.000Z',
+  },
+  {
+    id: 3,
+    project_id: 3,
+    projectName: 'Highway Extension NH-48',
+    phase: 'Plastering',
+    activity: 'Service Duct External Plastering',
+    unit: 'Sq.M',
+    planned: 120,
+    achieved: 95,
+    date: '2026-12-29',
+    completed: false,
+    remarks: 'Awaiting 25 sq.m cement allocation',
+    proofUrls: [],
+    inspectorId: 'CE-001',
+    inspectorName: 'Ravi Kumar',
+    geoStamp: '21.1702° N, 72.8311° E',
+    updatedAt: '2026-12-29T16:40:00.000Z',
+  },
+];
+
+const INITIAL_INSPECTION_ZONES = [
+  'Block A - Foundation',
+  'Block B - Columns',
+  'Metro Pier Cap',
+  'RCC Superstructure',
+  'MEP & Electrical',
+  'Site General',
+];
+
+const INITIAL_INSPECTIONS = [
+  { id: 1, project_id: 1, projectName: 'Skyline Tower Phase-1', section_name: 'Block A - Foundation', item_name: 'Rebar cover maintained (50mm)', severity: 'Critical', status: 'Pass', inspector_notes: 'Verified with laser level prior to pour', inspector_name: 'Ravi Kumar', inspector_role: 'civil', timestamp: '2026-12-30T08:15:00.000Z' },
+  { id: 2, project_id: 1, projectName: 'Skyline Tower Phase-1', section_name: 'Block A - Foundation', item_name: 'Shuttering properly fixed & braced', severity: 'High', status: 'Pass', inspector_notes: 'Tie rods torqued cleanly', inspector_name: 'Ravi Kumar', inspector_role: 'civil', timestamp: '2026-12-30T08:30:00.000Z' },
+  { id: 3, project_id: 1, projectName: 'Skyline Tower Phase-1', section_name: 'Block B - Columns', item_name: 'Column verticality & plumb checked', severity: 'Critical', status: 'Fail', inspector_notes: '3mm drift noted on C-4; realignment scheduled', inspector_name: 'Ravi Kumar', inspector_role: 'civil', timestamp: '2026-12-30T09:10:00.000Z' },
+  { id: 4, project_id: 2, projectName: 'Metro Bridge East', section_name: 'Metro Pier Cap', item_name: 'Concrete cover blocks adequate', severity: 'High', status: 'Pass', inspector_notes: 'Spacer blocks verified every 1m', inspector_name: 'Ravi Kumar', inspector_role: 'civil', timestamp: '2026-12-30T10:00:00.000Z' },
+  { id: 5, project_id: 3, projectName: 'Highway Extension NH-48', section_name: 'Site General', item_name: 'Site perimeter clean and debris-free', severity: 'Low', status: 'Pass', inspector_notes: 'Clear haulage path confirmed', inspector_name: 'Ravi Kumar', inspector_role: 'civil', timestamp: '2026-12-30T10:45:00.000Z' },
+  { id: 6, project_id: 3, projectName: 'Highway Extension NH-48', section_name: 'Site General', item_name: 'Safety warning signage in place', severity: 'Medium', status: 'Pending', inspector_notes: 'Waiting on extra reflective boards', inspector_name: 'Ravi Kumar', inspector_role: 'civil', timestamp: '2026-12-30T11:15:00.000Z' },
+];
+
+const INITIAL_PROJECT_UPDATES = [
+  { id: 'upd-1', project_id: 1, source_module: 'inspection', record_id: '3', summary: 'Flagged Column verticality & plumb checked as Fail (Critical) — Skyline Tower Phase-1', status: 'Fail', severity: 'Critical', actor_name: 'Ravi Kumar', actor_role: 'civil', created_at: '2026-12-30T09:10:00.000Z' },
+  { id: 'upd-2', project_id: 2, source_module: 'inspection', record_id: '4', summary: 'Verified Concrete cover blocks adequate — Pass', status: 'Pass', severity: 'High', actor_name: 'Ravi Kumar', actor_role: 'civil', created_at: '2026-12-30T10:00:00.000Z' },
+];
+
+const INITIAL_APPROVAL_REQUESTS = [
+  {
+    id: 'APR-2026-101',
+    title: 'Extra OPC 53 Cement — 250 Bags',
+    category: 'Material',
+    description: 'Additional cement required for Block A Level 3 slab casting due to increased column cross-section.',
+    project: 'Skyline Tower Phase-1',
+    location: 'Ahmedabad',
+    vendor: 'Ambuja Cement',
+    qty: 250,
+    unitPrice: 395,
+    estimatedCost: 98750,
+    priority: 'High',
+    submittedBy: 'Ravi Kumar',
+    submittedRole: 'civil',
+    submittedEmail: 'ravi@civil.infratrack.in',
+    targetTier: 'PM',
+    status: 'Pending PM Review',
+    createdAt: '2026-12-28T08:15:00.000Z',
+    updatedAt: '2026-12-28T08:15:00.000Z',
+    auditTrail: [{ action: 'Submitted to PM & Admin', by: 'Ravi Kumar', role: 'civil', at: '2026-12-28T08:15:00.000Z', note: 'Urgent pour schedule tomorrow morning.' }],
+  },
+  {
+    id: 'APR-2026-102',
+    title: 'Fall Arrest Harness & Netting Kit',
+    category: 'Safety',
+    description: 'Replacement safety harnesses and perimeter netting for upper floor scaffolding zone.',
+    project: 'Skyline Tower Phase-1',
+    location: 'Ahmedabad',
+    vendor: 'SafeGuard India',
+    qty: 40,
+    unitPrice: 1850,
+    estimatedCost: 74000,
+    priority: 'Critical',
+    submittedBy: 'Yash Sharma',
+    submittedRole: 'safety',
+    submittedEmail: 'yash@safety.infratrack.in',
+    targetTier: 'Admin',
+    status: 'Escalated to Admin',
+    pmDecisionBy: 'Heet Gohil',
+    pmDecisionNote: 'Escalated for expedited executive safety budget clearance.',
+    createdAt: '2026-12-27T14:20:00.000Z',
+    updatedAt: '2026-12-28T09:00:00.000Z',
+    auditTrail: [
+      { action: 'Submitted to PM & Admin', by: 'Yash Sharma', role: 'safety', at: '2026-12-27T14:20:00.000Z', note: 'Weekly safety audit flagged worn harnesses.' },
+      { action: 'Escalated to Admin', by: 'Project Manager', role: 'pm', at: '2026-12-28T09:00:00.000Z', note: 'Exceeds standard site safety threshold; needs Admin sign-off.' },
+    ],
+  },
+  {
+    id: 'APR-2026-103',
+    title: 'TMT Steel Rebar 16mm — 12 MT',
+    category: 'Material',
+    description: 'Restocking structural steel inventory for commercial wing foundation beams.',
+    project: 'Tech Park Complex',
+    location: 'Gandhinagar',
+    vendor: 'Tata Steel',
+    qty: 12,
+    unitPrice: 62000,
+    estimatedCost: 744000,
+    priority: 'Medium',
+    submittedBy: 'Sneha Mehta',
+    submittedRole: 'material',
+    submittedEmail: 'sneha@material.infratrack.in',
+    targetTier: 'PM',
+    status: 'Pending PM Review',
+    createdAt: '2026-12-27T11:30:00.000Z',
+    updatedAt: '2026-12-27T11:30:00.000Z',
+    auditTrail: [{ action: 'Submitted to PM & Admin', by: 'Sneha Mehta', role: 'material', at: '2026-12-27T11:30:00.000Z', note: 'Supplier holding rate until Friday.' }],
+  },
+  {
+    id: 'APR-2026-104',
+    title: 'Tower Crane Rental Extension (15 Days)',
+    category: 'Equipment',
+    description: 'Extending TC-02 lease to finish rooftop HVAC hoisting.',
+    project: 'Tech Park Complex',
+    location: 'Gandhinagar',
+    vendor: 'Apex Heavy Rentals',
+    qty: 1,
+    unitPrice: 185000,
+    estimatedCost: 185000,
+    priority: 'High',
+    submittedBy: 'Ravi Kumar',
+    submittedRole: 'civil',
+    submittedEmail: 'ravi@civil.infratrack.in',
+    targetTier: 'Admin',
+    status: 'Approved',
+    adminDecisionBy: 'Heet Gohil',
+    adminDecisionNote: 'Approved for Q1 handover schedule.',
+    createdAt: '2026-12-25T10:00:00.000Z',
+    updatedAt: '2026-12-26T16:15:00.000Z',
+    auditTrail: [
+      { action: 'Submitted to PM & Admin', by: 'Ravi Kumar', role: 'civil', at: '2026-12-25T10:00:00.000Z', note: '' },
+      { action: 'Approved by Admin', by: 'Heet Gohil', role: 'admin', at: '2026-12-26T16:15:00.000Z', note: 'Approved for Q1 handover schedule.' },
+    ],
+  },
+];
+
+const INITIAL_CHAT_MESSAGES = [
+  {
+    id: 'msg-101',
+    channelId: 'general',
+    from: 'Heet Gohil',
+    fromEmail: 'heetgohil12345@gmail.com',
+    fromRole: 'admin',
+    text: 'Good morning team! Please ensure self check-in is completed via My Profile before 09:30 AM to avoid late flags.',
+    priority: 'important',
+    tag: 'Policy',
+    sentAt: '2026-12-28T07:45:00.000Z',
+  },
+  {
+    id: 'msg-102',
+    channelId: 'engineering',
+    from: 'Ravi Kumar',
+    fromEmail: 'ravi@civil.infratrack.in',
+    fromRole: 'civil',
+    text: 'Foundation curing on Block A is complete. Rebar tying for Level 3 columns starts at 10 AM.',
+    priority: 'normal',
+    tag: 'Progress',
+    sentAt: '2026-12-28T08:20:00.000Z',
+  },
+  {
+    id: 'msg-103',
+    channelId: 'safety',
+    from: 'Yash Sharma',
+    fromEmail: 'yash@safety.infratrack.in',
+    fromRole: 'safety',
+    text: 'Morning PPE walkthrough finished. Raised approval APR-2026-102 for replacement fall-arrest harnesses on Tower North.',
+    priority: 'urgent',
+    tag: 'Safety',
+    sentAt: '2026-12-28T08:50:00.000Z',
+  },
+  {
+    id: 'msg-104',
+    channelId: 'materials',
+    from: 'Sneha Mehta',
+    fromEmail: 'sneha@material.infratrack.in',
+    fromRole: 'material',
+    text: 'Ambuja Cement truck arrives at Gate 2 around 2:30 PM. Requested 12 MT TMT rebar approval for Tech Park.',
+    priority: 'normal',
+    tag: 'Delivery',
+    sentAt: '2026-12-28T09:10:00.000Z',
+  },
+  {
+    id: 'msg-105',
+    channelId: 'approvals',
+    from: 'Heet Gohil',
+    fromEmail: 'heetgohil12345@gmail.com',
+    fromRole: 'admin',
+    text: 'Escalated safety harness request APR-2026-102 is in the Admin queue for review today.',
+    priority: 'important',
+    tag: 'Approval',
+    sentAt: '2026-12-28T09:22:00.000Z',
+  },
+];
+
+const TEAM_ATTENDANCE_TABLE_MAP = {
+  pm: { table: 'project_manager', idCol: 'pm_id', recordsCol: 'attendance_records', label: 'Project Manager' },
+  civil: { table: 'civil_engineer', idCol: 'ce_id', recordsCol: 'attendance_records', label: 'Civil Engineer' },
+  safety: { table: 'safety_manager', idCol: 'sm_id', recordsCol: 'attendance_records', label: 'Safety Manager' },
+  material: { table: 'material_manager', idCol: 'mm_id', recordsCol: 'attendance_records', label: 'Material Manager' },
+  worker: { table: 'worker', idCol: 'worker_id', recordsCol: 'attendance_records', label: 'Worker' },
+  operator: { table: 'equipment_status', idCol: 'equipment_id', recordsCol: 'operator_attendance_records', label: 'Equipment Operator' },
+};
+
+const DEFAULT_ATTENDANCE_WINDOW = {
+  enforceAttendanceTimeWindow: true,
+  attendanceCheckInStart: '07:00',
+  attendanceCheckInEnd: '11:00',
+  attendanceLateAfter: '09:30',
+  attendanceCheckOutStart: '16:00',
+  attendanceCheckOutEnd: '21:00',
+};
+
+const parseHHMM = (value, fallback) => {
+  const raw = String(value || fallback || '00:00').trim();
+  const m = raw.match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return parseHHMM(fallback || '00:00', '00:00');
+  const h = Math.min(23, Math.max(0, Number(m[1])));
+  const min = Math.min(59, Math.max(0, Number(m[2])));
+  return h * 60 + min;
+};
+
+const formatTime12 = (dateObj) => {
+  try {
+    return dateObj.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+  } catch {
+    return dateObj.toTimeString().slice(0, 5);
+  }
+};
+
+export function getLiveAttendanceWindowConfig() {
+  try {
+    const raw = localStorage.getItem('infratrack_system_settings_v1');
+    if (!raw) return DEFAULT_ATTENDANCE_WINDOW;
+    const parsed = JSON.parse(raw);
+    const wf = parsed?.workflows || {};
+    return {
+      enforceAttendanceTimeWindow: wf.enforceAttendanceTimeWindow !== false,
+      attendanceCheckInStart: wf.attendanceCheckInStart || DEFAULT_ATTENDANCE_WINDOW.attendanceCheckInStart,
+      attendanceCheckInEnd: wf.attendanceCheckInEnd || DEFAULT_ATTENDANCE_WINDOW.attendanceCheckInEnd,
+      attendanceLateAfter: wf.attendanceLateAfter || DEFAULT_ATTENDANCE_WINDOW.attendanceLateAfter,
+      attendanceCheckOutStart: wf.attendanceCheckOutStart || DEFAULT_ATTENDANCE_WINDOW.attendanceCheckOutStart,
+      attendanceCheckOutEnd: wf.attendanceCheckOutEnd || DEFAULT_ATTENDANCE_WINDOW.attendanceCheckOutEnd,
+    };
+  } catch {
+    return DEFAULT_ATTENDANCE_WINDOW;
+  }
+}
+
+export function evaluateAttendanceWindow(workflowsOverride, mode = 'check_in', nowDate = new Date()) {
+  const cfg = {
+    ...DEFAULT_ATTENDANCE_WINDOW,
+    ...(workflowsOverride || getLiveAttendanceWindowConfig()),
+  };
+  const nowMinutes = nowDate.getHours() * 60 + nowDate.getMinutes();
+  const nowHHMM = `${String(nowDate.getHours()).padStart(2, '0')}:${String(nowDate.getMinutes()).padStart(2, '0')}`;
+  const nowLabel = formatTime12(nowDate);
+  const isOut = mode === 'check_out';
+  const startStr = isOut ? cfg.attendanceCheckOutStart : cfg.attendanceCheckInStart;
+  const endStr = isOut ? cfg.attendanceCheckOutEnd : cfg.attendanceCheckInEnd;
+  const startMin = parseHHMM(startStr, isOut ? '16:00' : '07:00');
+  const endMin = parseHHMM(endStr, isOut ? '21:00' : '11:00');
+  const lateMin = parseHHMM(cfg.attendanceLateAfter, '09:30');
+  const inWindow = nowMinutes >= startMin && nowMinutes <= endMin;
+  const allowed = cfg.enforceAttendanceTimeWindow === false ? true : inWindow;
+  const isLate = !isOut && nowMinutes > lateMin;
+  const label = isOut ? 'Check-Out' : 'Check-In';
+  const message = allowed
+    ? `${label} window open (${startStr} – ${endStr})`
+    : `${label} restricted: permitted only between ${startStr} and ${endStr} (current time ${nowHHMM}).`;
+
+  return {
+    enforced: cfg.enforceAttendanceTimeWindow !== false,
+    mode,
+    nowHHMM,
+    nowLabel,
+    allowed,
+    inWindow,
+    isLate,
+    windowStart: startStr,
+    windowEnd: endStr,
+    lateAfter: cfg.attendanceLateAfter,
+    message,
+  };
+}
 
 const INITIAL_SAFETY_AUDIT_LOGS = [
   {
@@ -680,6 +1050,12 @@ export function AppProvider({ children }) {
     })
   );
   const [attendance, setAttendance] = useState(ATTENDANCE);
+  const [teamAttendance, setTeamAttendance] = useState(() => loadJson(TEAM_ATTENDANCE_STORAGE_KEY, {}));
+  const [approvalRequests, setApprovalRequests] = useState(() => loadJson(APPROVAL_REQUESTS_STORAGE_KEY, INITIAL_APPROVAL_REQUESTS));
+  const [chatMessages, setChatMessages] = useState(() => loadJson(CHAT_MESSAGES_STORAGE_KEY, INITIAL_CHAT_MESSAGES));
+  const [inspections, setInspections] = useState(() => loadJson(INSPECTIONS_STORAGE_KEY, INITIAL_INSPECTIONS));
+  const [inspectionZones, setInspectionZones] = useState(() => loadJson(INSPECTION_ZONES_STORAGE_KEY, INITIAL_INSPECTION_ZONES));
+  const [projectUpdates, setProjectUpdates] = useState(() => loadJson(PROJECT_UPDATES_STORAGE_KEY, INITIAL_PROJECT_UPDATES));
   const [checklist, setChecklist] = useState(() => {
     const seedDates = ['2026-12-27', '2026-12-26', '2026-12-23', '2026-12-18', '2026-12-15', '2026-12-11', '2026-12-09', '2026-12-04', '2026-12-02', '2026-11-25', '2026-11-18', '2026-11-10'];
     return SAFETY_CHECKLIST.map((i, idx) => ({
@@ -698,7 +1074,9 @@ export function AppProvider({ children }) {
   const [appointments, setAppointments] = useState(() => loadJson(APPOINTMENTS_STORAGE_KEY, APPOINTMENTS));
   const [issues, setIssues] = useState(() => loadJson(ISSUES_STORAGE_KEY, ISSUES).map(normalizeIssueItem));
   const [issueNotifications, setIssueNotifications] = useState(() => loadJson(ISSUE_NOTIFS_STORAGE_KEY, []));
-  const [workers, setWorkers] = useState(WORKERS);
+  const [workers, setWorkers] = useState(() => loadJson(WORKERS_STORAGE_KEY, WORKERS));
+  const [workerLogs, setWorkerLogs] = useState(() => loadJson(WORKER_LOGS_STORAGE_KEY, INITIAL_WORKER_LOGS));
+  const [purchaseOrders, setPurchaseOrders] = useState(() => loadJson(PURCHASE_ORDERS_STORAGE_KEY, INITIAL_PURCHASE_ORDERS));
   const [salaries, setSalaries] = useState(() => loadJson(SALARIES_STORAGE_KEY, SALARIES));
   const [salaryHistory, setSalaryHistory] = useState(() => loadJson(SALARY_AUDIT_LOG_KEY, []));
   const [users, setUsers] = useState(USERS);
@@ -716,7 +1094,8 @@ export function AppProvider({ children }) {
   const [infrastructure, setInfrastructure] = useState(INITIAL_INFRASTRUCTURE);
   const [slots, setSlots] = useState(() => loadJson(SLOTS_STORAGE_KEY, INITIAL_SLOTS));
   const [reportLogs, setReportLogs] = useState([]);
-  const [workCompletion, setWorkCompletion] = useState([]);
+  const [workCompletion, setWorkCompletion] = useState(() => loadJson(WORK_COMPLETION_STORAGE_KEY, INITIAL_WORK_COMPLETION));
+  const [materialConsumption, setMaterialConsumption] = useState(() => loadJson(MATERIAL_CONSUMPTION_STORAGE_KEY, INITIAL_MATERIAL_CONSUMPTION));
   const [communication, setCommunication] = useState([]);
   const [companies, setCompanies] = useState([{ id: 1, company_id: 1, ...COMPANY }]);
   const [branches, setBranches] = useState(INITIAL_BRANCHES);
@@ -743,10 +1122,10 @@ export function AppProvider({ children }) {
         supabase.from('admin').select('admin_id, name, email, contact_no'),
         supabase.from('client').select('client_id, name, email, contact_no, address'),
         supabase.from('profiles').select('id, name, email, contact_no, role, is_active').eq('role', 'client'),
-        supabase.from('project_manager').select('pm_id, name, email, contact_no, qualification'),
-        supabase.from('material_manager').select('mm_id, name, email, contact_no'),
-        supabase.from('safety_manager').select('sm_id, name, email, contact_no'),
-        supabase.from('civil_engineer').select('ce_id, name, email, contact_no'),
+        supabase.from('project_manager').select('*'),
+        supabase.from('material_manager').select('*'),
+        supabase.from('safety_manager').select('*'),
+        supabase.from('civil_engineer').select('*'),
         supabase.from('worker').select('*').order('worker_id'),
         supabase.from('company_management').select('*').order('company_id'),
         supabase.from('project_management').select('*').order('project_id'),
@@ -800,6 +1179,62 @@ export function AppProvider({ children }) {
           phone: p.contact_no || '',
           department: 'Client',
         }));
+
+      const nextTeamFromDb = {};
+      const mergeDbRecords = (rows, tableName, idCol, roleKey, recordsCol = 'attendance_records', nameCol = 'name') => {
+        (rows || []).forEach(row => {
+          const rid = row[idCol];
+          if (rid == null) return;
+          const mKey = `${tableName}:${rid}`;
+          const recs = Array.isArray(row[recordsCol]) ? row[recordsCol] : [];
+          recs.forEach(r => {
+            if (!r?.date) return;
+            if (!nextTeamFromDb[mKey]) nextTeamFromDb[mKey] = {};
+            nextTeamFromDb[mKey][r.date] = {
+              ...r,
+              role: r.role || roleKey,
+              entityTable: tableName,
+              entityId: rid,
+              name: r.name || row[nameCol] || '',
+              email: r.email || row.email || '',
+            };
+          });
+          if (row.last_attendance_date) {
+            if (!nextTeamFromDb[mKey]) nextTeamFromDb[mKey] = {};
+            if (!nextTeamFromDb[mKey][row.last_attendance_date]) {
+              nextTeamFromDb[mKey][row.last_attendance_date] = {
+                date: row.last_attendance_date,
+                status: row.last_attendance_status || 'Present',
+                checkIn: row.last_check_in || null,
+                checkOut: row.last_check_out || null,
+                role: roleKey,
+                entityTable: tableName,
+                entityId: rid,
+                name: row[nameCol] || '',
+                email: row.email || '',
+                via: 'database',
+              };
+            }
+          }
+        });
+      };
+      mergeDbRecords(pmRes.data, 'project_manager', 'pm_id', 'pm', 'attendance_records', 'name');
+      mergeDbRecords(ceRes.data, 'civil_engineer', 'ce_id', 'civil', 'attendance_records', 'name');
+      mergeDbRecords(mmRes.data, 'material_manager', 'mm_id', 'material', 'attendance_records', 'name');
+      mergeDbRecords(smRes.data, 'safety_manager', 'sm_id', 'safety', 'attendance_records', 'name');
+      mergeDbRecords(wrkRes.data, 'worker', 'worker_id', 'worker', 'attendance_records', 'name');
+      mergeDbRecords(eqRes.data, 'equipment_status', 'equipment_id', 'operator', 'operator_attendance_records', 'operator_name');
+
+      if (Object.keys(nextTeamFromDb).length > 0) {
+        setTeamAttendance(prev => {
+          const merged = { ...prev };
+          Object.entries(nextTeamFromDb).forEach(([k, dateMap]) => {
+            merged[k] = { ...(merged[k] || {}), ...dateMap };
+          });
+          saveJson(TEAM_ATTENDANCE_STORAGE_KEY, merged);
+          return merged;
+        });
+      }
 
       const allUsers = [
         ...(admRes.data || []).map(u => withCreated({ id: `admin-${u.admin_id}`, dbId: u.admin_id, name: u.name, email: u.email, role: 'admin', avatar: u.name?.[0] || 'A', phone: u.contact_no, department: 'Administration' })),
@@ -4000,6 +4435,1038 @@ export function AppProvider({ children }) {
     await supabase.from('manage_salaries').delete().eq('salary_id', id);
   };
 
+  const recordTeamAttendance = async (payload = {}) => {
+    const roleKey = String(payload.role || '').toLowerCase();
+    if (!roleKey || roleKey === 'admin' || roleKey === 'client') {
+      return { ok: false, error: 'Attendance tracking excludes Admin and Client accounts.' };
+    }
+    const meta = TEAM_ATTENDANCE_TABLE_MAP[roleKey];
+    if (!meta) {
+      return { ok: false, error: `Unsupported role for attendance: ${roleKey}` };
+    }
+
+    const mode = payload.mode === 'check_out' ? 'check_out' : 'check_in';
+    const isAdminOverride = Boolean(payload.adminOverride);
+    const nowDate = new Date();
+    const todayStr = payload.date || nowDate.toISOString().slice(0, 10);
+    const win = evaluateAttendanceWindow(payload.workflows, mode, nowDate);
+
+    if (!isAdminOverride && mode !== 'leave' && payload.status !== 'On Leave' && !win.allowed) {
+      return { ok: false, error: win.message, window: win };
+    }
+
+    const entityId = payload.entityId ?? payload.dbId ?? payload.id;
+    const memberKey = `${meta.table}:${entityId}`;
+    const existingMap = teamAttendance[memberKey] || {};
+    const existingDay = existingMap[todayStr] || {};
+    const timeStr = payload.timeLabel || formatTime12(nowDate);
+
+    let nextStatus = payload.status;
+    if (!nextStatus) {
+      if (mode === 'check_out') {
+        nextStatus = existingDay.status || 'Present';
+      } else {
+        nextStatus = win.isLate ? 'Late' : 'Present';
+      }
+    }
+
+    const entry = {
+      date: todayStr,
+      status: nextStatus,
+      checkIn: mode === 'check_in' ? (payload.checkIn || existingDay.checkIn || timeStr) : (existingDay.checkIn || payload.checkIn || null),
+      checkOut: mode === 'check_out' ? (payload.checkOut || timeStr) : (existingDay.checkOut || null),
+      role: roleKey,
+      roleLabel: meta.label,
+      entityTable: meta.table,
+      entityId,
+      name: payload.name || existingDay.name || 'Team Member',
+      email: payload.email || existingDay.email || '',
+      site: payload.site || existingDay.site || '',
+      notes: sanitizeText(payload.notes || existingDay.notes || ''),
+      via: payload.via || (isAdminOverride ? 'admin_portal' : 'profile_self'),
+      loggedBy: payload.loggedBy || user?.name || payload.name || 'System',
+      updatedAt: nowDate.toISOString(),
+    };
+
+    const nextDayMap = { ...existingMap, [todayStr]: entry };
+    const nextAll = { ...teamAttendance, [memberKey]: nextDayMap };
+    setTeamAttendance(nextAll);
+    saveJson(TEAM_ATTENDANCE_STORAGE_KEY, nextAll);
+
+    // Sync into dedicated role database table in Supabase
+    if (supabase && entityId != null && !String(entityId).startsWith('local-')) {
+      const historyArr = Object.values(nextDayMap)
+        .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+        .slice(0, 90);
+      const patch = {
+        last_attendance_date: todayStr,
+        last_attendance_status: entry.status,
+        last_check_in: entry.checkIn,
+        last_check_out: entry.checkOut,
+        [meta.recordsCol]: historyArr,
+      };
+      const numericId = Number(entityId);
+      const matchVal = Number.isFinite(numericId) && String(numericId) === String(entityId) ? numericId : entityId;
+      try {
+        await supabase.from(meta.table).update(patch).eq(meta.idCol, matchVal);
+      } catch (err) {
+        console.warn(`Team attendance sync skipped for ${meta.table}:`, err?.message || err);
+      }
+
+      // Mirror summary into public.attendance so reports stay consistent
+      try {
+        const dbAttRow = {
+          attendance_date: todayStr,
+          status: entry.status === 'Late' ? 'Late' : entry.status === 'Absent' ? 'Absent' : entry.status === 'On Leave' ? 'On Leave' : 'Present',
+          worker_id: roleKey === 'worker' && Number.isFinite(numericId) ? numericId : null,
+          remarks: `[${meta.label}] ${entry.name} (${meta.table}) In:${entry.checkIn || '-'} Out:${entry.checkOut || '-'}`,
+        };
+        await supabase.from('attendance').insert(dbAttRow);
+      } catch {
+        // Non-blocking fallback if attendance schema differs
+      }
+    }
+
+    return { ok: true, entry, table: meta.table };
+  };
+
+  const getMemberAttendanceHistory = (roleKey, entityId) => {
+    const meta = TEAM_ATTENDANCE_TABLE_MAP[String(roleKey || '').toLowerCase()];
+    if (!meta || entityId == null) return [];
+    const dayMap = teamAttendance[`${meta.table}:${entityId}`] || {};
+    return Object.values(dayMap).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  };
+
+  // === Unified Interconnected Approvals Workflow ===
+  const addApprovalRequest = async (payload = {}) => {
+    const clean = sanitizeObject(payload);
+    const submitRole = String(clean.submittedRole || user?.role || 'civil').toLowerCase();
+    const isPmSubmit = submitRole === 'pm';
+    const isAdminSubmit = submitRole === 'admin';
+    const nowIso = new Date().toISOString();
+    const qty = Math.max(1, Number(clean.qty) || 1);
+    const unitPrice = Math.max(0, Number(clean.unitPrice) || 0);
+    const estimatedCost = clean.estimatedCost !== undefined ? Number(clean.estimatedCost) : qty * unitPrice;
+    const status = isAdminSubmit
+      ? (clean.status || 'Approved')
+      : isPmSubmit
+        ? 'Pending Admin Review'
+        : 'Pending PM Review';
+    const targetTier = isAdminSubmit || isPmSubmit ? 'Admin' : 'PM';
+    const newReq = {
+      id: `APR-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`,
+      title: clean.title || 'New Approval Request',
+      category: clean.category || 'Material',
+      description: clean.description || '',
+      project: clean.project || projects?.[0]?.name || 'General Site',
+      location: clean.location || activeBranchNames?.[0] || 'Ahmedabad',
+      vendor: clean.vendor || '',
+      equipment: clean.equipment || '',
+      qty,
+      unitPrice,
+      estimatedCost,
+      priority: clean.priority || 'Medium',
+      submittedBy: clean.submittedBy || user?.name || 'Team Member',
+      submittedRole: submitRole,
+      submittedEmail: clean.submittedEmail || user?.email || '',
+      targetTier,
+      status,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      auditTrail: [
+        {
+          action: isAdminSubmit
+            ? 'Created by Admin'
+            : isPmSubmit
+              ? 'Submitted to Admin'
+              : 'Submitted to PM & Admin',
+          by: clean.submittedBy || user?.name || 'Team Member',
+          role: submitRole,
+          at: nowIso,
+          note: clean.description || '',
+        },
+      ],
+    };
+    setApprovalRequests(prev => {
+      const next = [newReq, ...prev];
+      saveJson(APPROVAL_REQUESTS_STORAGE_KEY, next);
+      return next;
+    });
+
+    // Mirror into communication #approvals channel automatically
+    const notifyMsg = {
+      id: `msg-apr-${Date.now()}`,
+      channelId: 'approvals',
+      from: newReq.submittedBy,
+      fromEmail: newReq.submittedEmail,
+      fromRole: newReq.submittedRole,
+      text: `New ${newReq.priority} ${newReq.category} approval ${newReq.id}: "${newReq.title}" (${newReq.project}) → ${status}`,
+      priority: newReq.priority === 'Critical' ? 'urgent' : newReq.priority === 'High' ? 'important' : 'normal',
+      tag: 'Approval',
+      sentAt: nowIso,
+    };
+    setChatMessages(prev => {
+      const next = [...prev, notifyMsg];
+      saveJson(CHAT_MESSAGES_STORAGE_KEY, next);
+      return next;
+    });
+
+    // Mirror product/material items to legacy approval_of_products for Supabase sync
+    if (supabase && (newReq.category === 'Material' || newReq.category === 'Equipment')) {
+      try {
+        await supabase.from('approval_of_products').insert({
+          product_name: newReq.title,
+          vendor_name: newReq.vendor || 'Internal',
+          category: newReq.category,
+          quantity: newReq.qty,
+          unit_price: newReq.unitPrice,
+          approval_status: status === 'Approved' ? 'Approved' : status === 'Rejected' ? 'Rejected' : 'Pending',
+        });
+      } catch {
+        // Non-blocking fallback
+      }
+    }
+    return { ok: true, request: newReq };
+  };
+
+  const updateApprovalRequest = async (id, patch = {}, actionLabel = 'Updated') => {
+    const nowIso = new Date().toISOString();
+    const actorName = patch.actorName || user?.name || 'User';
+    const actorRole = patch.actorRole || user?.role || 'admin';
+    let updatedRef = null;
+    setApprovalRequests(prev => {
+      const next = prev.map(req => {
+        if (req.id !== id) return req;
+        const cleanPatch = { ...patch };
+        delete cleanPatch.actorName;
+        delete cleanPatch.actorRole;
+        delete cleanPatch.decisionNote;
+        const trailEntry = {
+          action: actionLabel,
+          by: actorName,
+          role: actorRole,
+          at: nowIso,
+          note: patch.decisionNote || '',
+        };
+        updatedRef = {
+          ...req,
+          ...cleanPatch,
+          updatedAt: nowIso,
+          auditTrail: [...(req.auditTrail || []), trailEntry],
+        };
+        return updatedRef;
+      });
+      saveJson(APPROVAL_REQUESTS_STORAGE_KEY, next);
+      return next;
+    });
+    if (updatedRef) {
+      const notifyMsg = {
+        id: `msg-apr-${Date.now()}`,
+        channelId: 'approvals',
+        from: actorName,
+        fromEmail: user?.email || '',
+        fromRole: actorRole,
+        text: `${updatedRef.id} ("${updatedRef.title}") — ${actionLabel}${patch.decisionNote ? `: ${patch.decisionNote}` : ''}`,
+        priority: actionLabel.includes('Escalated') ? 'important' : 'normal',
+        tag: 'Approval',
+        sentAt: nowIso,
+      };
+      setChatMessages(prev => {
+        const next = [...prev, notifyMsg];
+        saveJson(CHAT_MESSAGES_STORAGE_KEY, next);
+        return next;
+      });
+    }
+    return { ok: true, request: updatedRef };
+  };
+
+  const escalateApprovalToAdmin = async (id, note = '') => {
+    return updateApprovalRequest(
+      id,
+      {
+        status: 'Escalated to Admin',
+        targetTier: 'Admin',
+        pmDecisionBy: user?.name || 'Project Manager',
+        pmDecisionNote: note || 'Escalated to Administration for final clearance.',
+        decisionNote: note || 'Escalated to Administration for final clearance.',
+      },
+      'Escalated to Admin'
+    );
+  };
+
+  const deleteApprovalRequest = async (id) => {
+    setApprovalRequests(prev => {
+      const next = prev.filter(req => req.id !== id);
+      saveJson(APPROVAL_REQUESTS_STORAGE_KEY, next);
+      return next;
+    });
+    return { ok: true };
+  };
+
+  // === Modern Team Communication Chat ===
+  const sendChatMessage = async ({ channelId = 'general', text, priority = 'normal', tag = '' }) => {
+    const cleanText = sanitizeText(String(text || '').trim());
+    if (!cleanText) return { ok: false, error: 'Message cannot be empty.' };
+    const nowIso = new Date().toISOString();
+    const msg = {
+      id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      channelId,
+      from: user?.name || user?.email?.split('@')[0] || 'Team Member',
+      fromEmail: user?.email || '',
+      fromRole: user?.role || 'civil',
+      text: cleanText,
+      priority,
+      tag: sanitizeText(tag || ''),
+      sentAt: nowIso,
+    };
+    setChatMessages(prev => {
+      const next = [...prev, msg];
+      saveJson(CHAT_MESSAGES_STORAGE_KEY, next);
+      return next;
+    });
+
+    if (supabase) {
+      try {
+        await supabase.from('communication').insert({
+          sender_name: msg.from,
+          sender_role: msg.fromRole,
+          message: `[#${channelId}] ${cleanText}`,
+          sent_at: nowIso,
+        });
+      } catch {
+        // Non-blocking fallback
+      }
+    }
+    return { ok: true, message: msg };
+  };
+
+  // === Real-Time Site Inspections & Project Updates Sync ===
+  const recordProjectUpdate = async (entry) => {
+    const upd = {
+      id: `upd-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      project_id: entry.project_id ?? null,
+      source_module: entry.source_module || 'inspection',
+      record_id: String(entry.record_id || ''),
+      summary: entry.summary || '',
+      status: entry.status || '',
+      severity: entry.severity || 'Medium',
+      actor_name: entry.actor_name || user?.name || 'System',
+      actor_role: entry.actor_role || user?.role || 'civil',
+      created_at: new Date().toISOString(),
+    };
+    setProjectUpdates(prev => {
+      const next = [upd, ...prev].slice(0, 60);
+      saveJson(PROJECT_UPDATES_STORAGE_KEY, next);
+      return next;
+    });
+    if (supabase) {
+      try {
+        await supabase.from('project_updates').insert({
+          project_id: upd.project_id && Number.isFinite(Number(upd.project_id)) ? Number(upd.project_id) : null,
+          source_module: upd.source_module,
+          record_id: upd.record_id,
+          summary: upd.summary,
+          status: upd.status,
+          severity: upd.severity,
+          actor_name: upd.actor_name,
+          actor_role: upd.actor_role,
+          created_at: upd.created_at,
+        });
+      } catch {
+        // Non-blocking fallback if table is not yet migrated
+      }
+    }
+  };
+
+  const addInspection = async (payload = {}) => {
+    const clean = sanitizeObject(payload);
+    const nowIso = new Date().toISOString();
+    const matchedProj = (projects || []).find(p => String(p.id) === String(clean.project_id));
+    const localRec = {
+      id: Date.now(),
+      project_id: clean.project_id ? Number(clean.project_id) : (projects?.[0]?.id ?? 1),
+      projectName: matchedProj?.name || clean.projectName || 'General Site',
+      section_name: clean.section_name || 'Site General',
+      item_name: clean.item_name || 'Inspection Item',
+      severity: clean.severity || 'Medium',
+      status: clean.status || 'Pending',
+      inspector_notes: clean.inspector_notes || '',
+      inspector_name: user?.name || 'Civil Engineer',
+      inspector_role: user?.role || 'civil',
+      inspector_email: user?.email || '',
+      timestamp: nowIso,
+      updated_at: nowIso,
+    };
+
+    setInspections(prev => {
+      const next = [localRec, ...prev];
+      saveJson(INSPECTIONS_STORAGE_KEY, next);
+      return next;
+    });
+
+    await recordProjectUpdate({
+      project_id: localRec.project_id,
+      source_module: 'inspection',
+      record_id: localRec.id,
+      summary: `Added inspection "${localRec.item_name}" (${localRec.section_name}) as ${localRec.status}`,
+      status: localRec.status,
+      severity: localRec.severity,
+      actor_name: localRec.inspector_name,
+      actor_role: localRec.inspector_role,
+    });
+
+    if (supabase) {
+      try {
+        const { data, error } = await supabase.from('inspections').insert({
+          project_id: Number.isFinite(Number(localRec.project_id)) ? Number(localRec.project_id) : null,
+          section_name: localRec.section_name,
+          item_name: localRec.item_name,
+          severity: localRec.severity,
+          status: localRec.status,
+          inspector_notes: localRec.inspector_notes,
+          inspector_name: localRec.inspector_name,
+          inspector_role: localRec.inspector_role,
+          inspector_email: localRec.inspector_email,
+          timestamp: nowIso,
+          updated_at: nowIso,
+        }).select().single();
+        if (!error && data) {
+          setInspections(prev => {
+            const next = prev.map(i => i.id === localRec.id ? { ...localRec, ...data, projectName: localRec.projectName } : i);
+            saveJson(INSPECTIONS_STORAGE_KEY, next);
+            return next;
+          });
+        }
+      } catch {
+        // Non-blocking fallback
+      }
+    }
+    return { ok: true, inspection: localRec };
+  };
+
+  const updateInspection = async (id, patch = {}) => {
+    const clean = sanitizeObject(patch);
+    const nowIso = new Date().toISOString();
+    let updatedRef = null;
+
+    setInspections(prev => {
+      const next = prev.map(item => {
+        if (item.id !== id) return item;
+        updatedRef = { ...item, ...clean, updated_at: nowIso };
+        return updatedRef;
+      });
+      saveJson(INSPECTIONS_STORAGE_KEY, next);
+      return next;
+    });
+
+    if (updatedRef) {
+      await recordProjectUpdate({
+        project_id: updatedRef.project_id,
+        source_module: 'inspection',
+        record_id: updatedRef.id,
+        summary: `Updated "${updatedRef.item_name}" → ${updatedRef.status}${clean.status === 'Fail' ? ' (Escalated)' : ''}`,
+        status: updatedRef.status,
+        severity: updatedRef.severity,
+        actor_name: user?.name || 'Inspector',
+        actor_role: user?.role || 'civil',
+      });
+
+      if (clean.status === 'Fail' && updatedRef.severity === 'Critical') {
+        setChatMessages(prev => {
+          const msg = {
+            id: `msg-ins-${Date.now()}`,
+            channelId: 'engineering',
+            from: user?.name || 'Civil Engineer',
+            fromEmail: user?.email || '',
+            fromRole: user?.role || 'civil',
+            text: `CRITICAL Inspection Failure: "${updatedRef.item_name}" in ${updatedRef.section_name} (${updatedRef.projectName}). Immediate review required.`,
+            priority: 'urgent',
+            tag: 'Inspection',
+            sentAt: nowIso,
+          };
+          const next = [...prev, msg];
+          saveJson(CHAT_MESSAGES_STORAGE_KEY, next);
+          return next;
+        });
+      }
+    }
+
+    if (supabase) {
+      try {
+        const dbPatch = { updated_at: nowIso };
+        if (clean.status !== undefined) dbPatch.status = clean.status;
+        if (clean.severity !== undefined) dbPatch.severity = clean.severity;
+        if (clean.section_name !== undefined) dbPatch.section_name = clean.section_name;
+        if (clean.item_name !== undefined) dbPatch.item_name = clean.item_name;
+        if (clean.inspector_notes !== undefined) dbPatch.inspector_notes = clean.inspector_notes;
+        await supabase.from('inspections').update(dbPatch).eq('id', id);
+      } catch {
+        // Non-blocking fallback
+      }
+    }
+    return { ok: true, inspection: updatedRef };
+  };
+
+  const deleteInspection = async (id) => {
+    setInspections(prev => {
+      const next = prev.filter(i => i.id !== id);
+      saveJson(INSPECTIONS_STORAGE_KEY, next);
+      return next;
+    });
+    if (supabase) {
+      try {
+        await supabase.from('inspections').delete().eq('id', id);
+      } catch {
+        // Non-blocking fallback
+      }
+    }
+    return { ok: true };
+  };
+
+  const addInspectionZone = (zoneName) => {
+    const clean = sanitizeText(String(zoneName || '').trim());
+    if (!clean) return { ok: false, error: 'Zone name cannot be empty.' };
+    if (inspectionZones.some(z => z.toLowerCase() === clean.toLowerCase())) {
+      return { ok: false, error: 'Zone already exists.' };
+    }
+    setInspectionZones(prev => {
+      const next = [...prev, clean];
+      saveJson(INSPECTION_ZONES_STORAGE_KEY, next);
+      return next;
+    });
+    return { ok: true, zone: clean };
+  };
+
+  const updateInspectionZone = (oldName, newName) => {
+    const clean = sanitizeText(String(newName || '').trim());
+    if (!clean) return { ok: false, error: 'Zone name cannot be empty.' };
+    setInspectionZones(prev => {
+      const next = prev.map(z => (z === oldName ? clean : z));
+      saveJson(INSPECTION_ZONES_STORAGE_KEY, next);
+      return next;
+    });
+    setInspections(prev => {
+      const next = prev.map(i => (i.section_name === oldName ? { ...i, section_name: clean } : i));
+      saveJson(INSPECTIONS_STORAGE_KEY, next);
+      return next;
+    });
+    return { ok: true, zone: clean };
+  };
+
+  const deleteInspectionZone = (zoneName) => {
+    setInspectionZones(prev => {
+      const next = prev.filter(z => z !== zoneName);
+      saveJson(INSPECTION_ZONES_STORAGE_KEY, next);
+      return next;
+    });
+    return { ok: true };
+  };
+
+  // === Real-Time Work Completion Logs (Multi-Portal Sync) ===
+  const addWorkCompletionLog = async (payload = {}) => {
+    const clean = sanitizeObject(payload);
+    const nowIso = new Date().toISOString();
+    const planned = Math.max(0.1, Number(clean.planned) || 1);
+    const achieved = Math.max(0, Number(clean.achieved) || 0);
+    const completed = achieved >= planned || Boolean(clean.completed);
+    const matchedProj = (projects || []).find(p => String(p.id) === String(clean.project_id));
+    const localRec = {
+      id: Date.now(),
+      project_id: clean.project_id ? Number(clean.project_id) : (projects?.[0]?.id ?? 1),
+      projectName: matchedProj?.name || clean.projectName || 'Assigned Site',
+      phase: clean.phase || 'RCC',
+      activity: clean.activity || 'Daily Work Entry',
+      unit: clean.unit || 'Cu.M',
+      planned,
+      achieved: completed ? Math.max(achieved, planned) : achieved,
+      date: clean.date || nowIso.slice(0, 10),
+      completed,
+      remarks: clean.remarks || '',
+      proofUrls: Array.isArray(payload.proofUrls) ? payload.proofUrls : [],
+      inspectorId: payload.inspectorId || String(user?.id || 'CE-001').slice(0, 12),
+      inspectorName: user?.name || 'Civil Engineer',
+      geoStamp: clean.geoStamp || 'GPS Verified',
+      updatedAt: nowIso,
+    };
+
+    setWorkCompletion(prev => {
+      const next = [localRec, ...prev];
+      saveJson(WORK_COMPLETION_STORAGE_KEY, next);
+      return next;
+    });
+
+    await recordProjectUpdate({
+      project_id: localRec.project_id,
+      source_module: 'work_completion',
+      record_id: localRec.id,
+      summary: `${localRec.phase}: "${localRec.activity}" — ${localRec.achieved}/${localRec.planned} ${localRec.unit} (${completed ? 'Completed' : `${Math.round((localRec.achieved / localRec.planned) * 100)}%`})`,
+      status: completed ? 'Completed' : 'In Progress',
+      severity: 'Medium',
+      actor_name: localRec.inspectorName,
+      actor_role: user?.role || 'civil',
+    });
+
+    if (supabase) {
+      try {
+        await supabase.from('work_completion').insert({
+          project_id: Number.isFinite(Number(localRec.project_id)) ? Number(localRec.project_id) : null,
+          activity: `[${localRec.phase}] ${localRec.activity}`,
+          planned_qty: localRec.planned,
+          achieved_qty: localRec.achieved,
+          unit: localRec.unit,
+          completion_date: localRec.date,
+          remarks: localRec.remarks,
+        });
+      } catch {
+        // Non-blocking fallback
+      }
+    }
+    return { ok: true, entry: localRec };
+  };
+
+  const updateWorkCompletionLog = async (id, patch = {}) => {
+    const nowIso = new Date().toISOString();
+    let updatedRef = null;
+    setWorkCompletion(prev => {
+      const next = prev.map(item => {
+        if (item.id !== id) return item;
+        const nextPlanned = patch.planned !== undefined ? Math.max(0.1, Number(patch.planned) || 1) : item.planned;
+        const nextAchieved = patch.achieved !== undefined ? Math.max(0, Number(patch.achieved) || 0) : item.achieved;
+        const nextCompleted = patch.completed !== undefined ? Boolean(patch.completed) : nextAchieved >= nextPlanned;
+        updatedRef = {
+          ...item,
+          ...patch,
+          planned: nextPlanned,
+          achieved: nextCompleted && patch.completed === true ? Math.max(nextAchieved, nextPlanned) : nextAchieved,
+          completed: nextCompleted,
+          updatedAt: nowIso,
+        };
+        return updatedRef;
+      });
+      saveJson(WORK_COMPLETION_STORAGE_KEY, next);
+      return next;
+    });
+
+    if (updatedRef) {
+      await recordProjectUpdate({
+        project_id: updatedRef.project_id,
+        source_module: 'work_completion',
+        record_id: updatedRef.id,
+        summary: `Updated "${updatedRef.activity}" → ${updatedRef.completed ? 'Completed (100%)' : `${Math.round((updatedRef.achieved / updatedRef.planned) * 100)}%`}`,
+        status: updatedRef.completed ? 'Completed' : 'In Progress',
+        severity: 'Low',
+        actor_name: user?.name || 'Civil Engineer',
+        actor_role: user?.role || 'civil',
+      });
+    }
+    return { ok: true, entry: updatedRef };
+  };
+
+  const deleteWorkCompletionLog = (id) => {
+    setWorkCompletion(prev => {
+      const next = prev.filter(i => i.id !== id);
+      saveJson(WORK_COMPLETION_STORAGE_KEY, next);
+      return next;
+    });
+    return { ok: true };
+  };
+
+  // === Real-Time Material Consumption & Vendor Tracking ===
+  const addMaterialConsumptionLog = async (payload = {}) => {
+    const clean = sanitizeObject(payload);
+    const nowIso = new Date().toISOString();
+    const isManager = user?.role === 'admin' || user?.role === 'pm';
+    const matchedProj = (projects || []).find(p => String(p.id) === String(clean.project_id));
+    const localRec = {
+      id: Date.now(),
+      project_id: clean.project_id ? Number(clean.project_id) : (projects?.[0]?.id ?? 1),
+      projectName: matchedProj?.name || clean.projectName || 'General Site',
+      material_name: clean.material_name || 'Material Item',
+      quantity: Math.max(0.01, Number(clean.quantity) || 1),
+      unit: clean.unit || 'Bags',
+      vendor_name: clean.vendor_name || '',
+      purpose: clean.purpose || '',
+      log_date: clean.log_date || nowIso.slice(0, 10),
+      status: isManager ? (clean.status || 'Verified') : 'Pending',
+      entered_by: user?.name || 'Civil Engineer',
+      entered_role: user?.role || 'civil',
+      verified_by: isManager ? (user?.name || 'Manager') : '',
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+
+    setMaterialConsumption(prev => {
+      const next = [localRec, ...prev];
+      saveJson(MATERIAL_CONSUMPTION_STORAGE_KEY, next);
+      return next;
+    });
+
+    await recordProjectUpdate({
+      project_id: localRec.project_id,
+      source_module: 'material_consumption',
+      record_id: localRec.id,
+      summary: `Logged ${localRec.quantity} ${localRec.unit} ${localRec.material_name}${localRec.vendor_name ? ` (${localRec.vendor_name})` : ''} — ${localRec.status}`,
+      status: localRec.status,
+      severity: 'Low',
+      actor_name: localRec.entered_by,
+      actor_role: localRec.entered_role,
+    });
+
+    if (supabase) {
+      try {
+        await supabase.from('material_consumption').insert({
+          project_id: Number.isFinite(Number(localRec.project_id)) ? Number(localRec.project_id) : null,
+          material_name: localRec.material_name,
+          quantity: localRec.quantity,
+          unit: localRec.unit,
+          vendor_name: localRec.vendor_name,
+          purpose: localRec.purpose,
+          log_date: localRec.log_date,
+          status: localRec.status,
+          entered_by: localRec.entered_by,
+          entered_role: localRec.entered_role,
+          verified_by: localRec.verified_by,
+          created_at: nowIso,
+          updated_at: nowIso,
+        });
+      } catch {
+        // Non-blocking fallback
+      }
+    }
+    return { ok: true, entry: localRec };
+  };
+
+  const updateMaterialConsumptionLog = async (id, patch = {}) => {
+    const nowIso = new Date().toISOString();
+    let updatedRef = null;
+    setMaterialConsumption(prev => {
+      const next = prev.map(item => {
+        if (item.id !== id) return item;
+        updatedRef = {
+          ...item,
+          ...patch,
+          verified_by: patch.status === 'Verified' || patch.status === 'Rejected' ? (user?.name || 'Manager') : item.verified_by,
+          updated_at: nowIso,
+        };
+        return updatedRef;
+      });
+      saveJson(MATERIAL_CONSUMPTION_STORAGE_KEY, next);
+      return next;
+    });
+
+    if (updatedRef && patch.status) {
+      await recordProjectUpdate({
+        project_id: updatedRef.project_id,
+        source_module: 'material_consumption',
+        record_id: updatedRef.id,
+        summary: `Material log "${updatedRef.material_name}" marked ${updatedRef.status}`,
+        status: updatedRef.status,
+        severity: 'Low',
+        actor_name: user?.name || 'Manager',
+        actor_role: user?.role || 'pm',
+      });
+    }
+
+    if (supabase) {
+      try {
+        const dbPatch = { updated_at: nowIso };
+        if (patch.status !== undefined) dbPatch.status = patch.status;
+        if (updatedRef?.verified_by !== undefined) dbPatch.verified_by = updatedRef.verified_by;
+        await supabase.from('material_consumption').update(dbPatch).eq('consumption_id', id);
+      } catch {
+        // Non-blocking fallback
+      }
+    }
+    return { ok: true, entry: updatedRef };
+  };
+
+  const deleteMaterialConsumptionLog = async (id) => {
+    setMaterialConsumption(prev => {
+      const next = prev.filter(i => i.id !== id);
+      saveJson(MATERIAL_CONSUMPTION_STORAGE_KEY, next);
+      return next;
+    });
+    if (supabase) {
+      try {
+        await supabase.from('material_consumption').delete().eq('consumption_id', id);
+      } catch {
+        // Non-blocking fallback
+      }
+    }
+    return { ok: true };
+  };
+
+  // === Workforce Management & Automated Wage Calculation ===
+  const addWorker = async (payload = {}) => {
+    const clean = sanitizeObject(payload);
+    const localRec = {
+      id: Date.now(),
+      name: clean.name || 'Site Worker',
+      trade: clean.trade || clean.role || 'Mason',
+      role: clean.trade || clean.role || 'Mason',
+      daily_rate: Math.max(100, Number(clean.daily_rate) || 650),
+      status: clean.status || 'Active',
+      phone: clean.phone || '',
+      site: clean.site || activeBranchNames?.[0] || 'Ahmedabad',
+      supervisor: clean.supervisor || user?.name || 'Ravi Kumar',
+    };
+    setWorkers(prev => {
+      const next = [localRec, ...prev];
+      saveJson(WORKERS_STORAGE_KEY, next);
+      return next;
+    });
+    await recordProjectUpdate({
+      project_id: projects?.[0]?.id ?? 1,
+      source_module: 'workforce',
+      record_id: localRec.id,
+      summary: `Added worker ${localRec.name} (${localRec.trade}, ₹${localRec.daily_rate}/day)`,
+      status: localRec.status,
+      severity: 'Low',
+      actor_name: user?.name || 'Manager',
+      actor_role: user?.role || 'civil',
+    });
+    if (supabase) {
+      try {
+        await supabase.from('worker').insert({
+          name: localRec.name,
+          fild: localRec.trade,
+          trade: localRec.trade,
+          daily_rate: localRec.daily_rate,
+          status: localRec.status,
+          contact_no: localRec.phone,
+          site_location: localRec.site,
+        });
+      } catch {
+        // Non-blocking fallback
+      }
+    }
+    return { ok: true, worker: localRec };
+  };
+
+  const updateWorker = async (id, patch = {}) => {
+    setWorkers(prev => {
+      const next = prev.map(w => (w.id === id ? { ...w, ...patch } : w));
+      saveJson(WORKERS_STORAGE_KEY, next);
+      return next;
+    });
+    if (supabase) {
+      try {
+        await supabase.from('worker').update(patch).eq('worker_id', id);
+      } catch {
+        // Non-blocking fallback
+      }
+    }
+    return { ok: true };
+  };
+
+  const deleteWorker = async (id) => {
+    setWorkers(prev => {
+      const next = prev.filter(w => w.id !== id);
+      saveJson(WORKERS_STORAGE_KEY, next);
+      return next;
+    });
+    if (supabase) {
+      try {
+        await supabase.from('worker').delete().eq('worker_id', id);
+      } catch {
+        // Non-blocking fallback
+      }
+    }
+    return { ok: true };
+  };
+
+  const recordWorkerAttendanceLog = async ({ worker, mode = 'punch_in', log_date, timeStr }) => {
+    if (!worker) return { ok: false };
+    const dateKey = log_date || new Date().toISOString().slice(0, 10);
+    const nowHHMM = timeStr || new Date().toTimeString().slice(0, 5);
+    const rate = Number(worker.daily_rate ?? worker.dailyRate ?? 650);
+
+    let savedEntry = null;
+    setWorkerLogs(prev => {
+      const existing = prev.find(l => String(l.worker_id) === String(worker.id) && l.log_date === dateKey);
+      if (existing) {
+        const nextIn = mode === 'punch_in' ? nowHHMM : (existing.punch_in || nowHHMM);
+        const nextOut = mode === 'punch_out' ? nowHHMM : existing.punch_out;
+        const { hours, wage } = calcHoursAndWage(nextIn, nextOut, rate);
+        savedEntry = {
+          ...existing,
+          punch_in: nextIn,
+          punch_out: nextOut,
+          hours_worked: hours,
+          daily_rate_snapshot: rate,
+          generated_wage: wage,
+          status: mode === 'absent' ? 'Absent' : 'Present',
+          logged_by: user?.name || 'Supervisor',
+        };
+        const next = prev.map(l => (l.id === existing.id ? savedEntry : l));
+        saveJson(WORKER_LOGS_STORAGE_KEY, next);
+        return next;
+      }
+      const nextIn = mode === 'punch_in' ? nowHHMM : (mode === 'absent' ? '' : '08:00');
+      const nextOut = mode === 'punch_out' ? nowHHMM : '';
+      const { hours, wage } = calcHoursAndWage(nextIn, nextOut, rate);
+      savedEntry = {
+        id: `wl-${Date.now()}`,
+        worker_id: worker.id,
+        workerName: worker.name,
+        trade: worker.trade || worker.role || 'Mason',
+        log_date: dateKey,
+        punch_in: nextIn,
+        punch_out: nextOut,
+        hours_worked: hours,
+        daily_rate_snapshot: rate,
+        generated_wage: wage,
+        status: mode === 'absent' ? 'Absent' : 'Present',
+        logged_by: user?.name || 'Supervisor',
+      };
+      const next = [savedEntry, ...prev];
+      saveJson(WORKER_LOGS_STORAGE_KEY, next);
+      return next;
+    });
+
+    if (supabase && savedEntry) {
+      try {
+        await supabase.from('worker_attendance_logs').insert({
+          worker_id: Number.isFinite(Number(worker.id)) ? Number(worker.id) : null,
+          log_date: savedEntry.log_date,
+          punch_in: savedEntry.punch_in,
+          punch_out: savedEntry.punch_out,
+          hours_worked: savedEntry.hours_worked,
+          daily_rate_snapshot: savedEntry.daily_rate_snapshot,
+          generated_wage: savedEntry.generated_wage,
+          status: savedEntry.status,
+          logged_by: savedEntry.logged_by,
+        });
+      } catch {
+        // Non-blocking fallback
+      }
+    }
+    return { ok: true, log: savedEntry };
+  };
+
+  // === Bidirectional Purchase Orders (Material, PM & Admin Live Sync) ===
+  const addPurchaseOrder = async (payload = {}) => {
+    const clean = sanitizeObject(payload);
+    const qty = Math.max(0.01, Number(clean.quantity) || 1);
+    const unitPrice = Math.max(0, Number(clean.unit_price) || 0);
+    const gstRate = Math.max(0, Number(clean.gst_rate ?? 18));
+    const totalAmount = Math.round(qty * unitPrice * (1 + gstRate / 100));
+    const nowIso = new Date().toISOString();
+    const matchedProj = (projects || []).find(p => String(p.id) === String(clean.project_id));
+    const poNum = clean.po_number || `PO-${new Date().getFullYear()}-${String(Date.now()).slice(-3)}`;
+
+    const localRec = {
+      id: Date.now(),
+      po_number: poNum,
+      project_id: clean.project_id ? Number(clean.project_id) : (projects?.[0]?.id ?? 1),
+      projectName: matchedProj?.name || 'General Site',
+      material_name: clean.material_name || 'Material Item',
+      category: clean.category || 'Material',
+      quantity: qty,
+      unit: clean.unit || 'Bags',
+      unit_price: unitPrice,
+      gst_rate: gstRate,
+      total_amount: totalAmount,
+      supplier_name: clean.supplier_name || '',
+      order_date: clean.order_date || nowIso.slice(0, 10),
+      status: clean.status || 'Ordered',
+      created_by: user?.name || 'Material Manager',
+      created_at: nowIso,
+    };
+
+    setPurchaseOrders(prev => {
+      const next = [localRec, ...prev];
+      saveJson(PURCHASE_ORDERS_STORAGE_KEY, next);
+      return next;
+    });
+
+    await recordProjectUpdate({
+      project_id: localRec.project_id,
+      source_module: 'purchase_orders',
+      record_id: localRec.po_number,
+      summary: `Created ${localRec.po_number}: ${localRec.quantity} ${localRec.unit} ${localRec.material_name} (₹${totalAmount.toLocaleString('en-IN')}) — ${localRec.status}`,
+      status: localRec.status,
+      severity: 'Low',
+      actor_name: localRec.created_by,
+      actor_role: user?.role || 'material',
+    });
+
+    if (supabase) {
+      try {
+        await supabase.from('purchase_orders').insert({
+          po_number: localRec.po_number,
+          project_id: Number.isFinite(Number(localRec.project_id)) ? Number(localRec.project_id) : null,
+          material_name: localRec.material_name,
+          category: localRec.category,
+          quantity: localRec.quantity,
+          unit: localRec.unit,
+          unit_price: localRec.unit_price,
+          gst_rate: localRec.gst_rate,
+          total_amount: localRec.total_amount,
+          supplier_name: localRec.supplier_name,
+          order_date: localRec.order_date,
+          status: localRec.status,
+          created_by: localRec.created_by,
+        });
+      } catch {
+        // Non-blocking fallback
+      }
+    }
+    return { ok: true, po: localRec };
+  };
+
+  const updatePurchaseOrder = async (id, patch = {}) => {
+    const nowIso = new Date().toISOString();
+    let updatedRef = null;
+    setPurchaseOrders(prev => {
+      const next = prev.map(po => {
+        if (po.id !== id) return po;
+        updatedRef = { ...po, ...patch, updated_at: nowIso };
+        return updatedRef;
+      });
+      saveJson(PURCHASE_ORDERS_STORAGE_KEY, next);
+      return next;
+    });
+
+    if (updatedRef && patch.status) {
+      await recordProjectUpdate({
+        project_id: updatedRef.project_id,
+        source_module: 'purchase_orders',
+        record_id: updatedRef.po_number,
+        summary: `${updatedRef.po_number} (${updatedRef.material_name}) status → ${updatedRef.status}`,
+        status: updatedRef.status,
+        severity: 'Low',
+        actor_name: user?.name || 'Manager',
+        actor_role: user?.role || 'material',
+      });
+    }
+
+    if (supabase && updatedRef) {
+      try {
+        await supabase.from('purchase_orders').update({ status: updatedRef.status, updated_at: nowIso }).eq('po_id', id);
+      } catch {
+        // Non-blocking fallback
+      }
+    }
+    return { ok: true, po: updatedRef };
+  };
+
+  const deletePurchaseOrder = async (id) => {
+    setPurchaseOrders(prev => {
+      const next = prev.filter(p => p.id !== id);
+      saveJson(PURCHASE_ORDERS_STORAGE_KEY, next);
+      return next;
+    });
+    if (supabase) {
+      try {
+        await supabase.from('purchase_orders').delete().eq('po_id', id);
+      } catch {
+        // Non-blocking fallback
+      }
+    }
+    return { ok: true };
+  };
+
   return (
     <AppContext.Provider value={{
       projects, setProjects, addProject, updateProject, deleteProject,
@@ -4009,6 +5476,14 @@ export function AppProvider({ children }) {
       equipment, setEquipment, addEquipment, updateEquipment, deleteEquipment,
       equipmentTypes, addEquipmentType, updateEquipmentType, deleteEquipmentType,
       attendance,
+      teamAttendance, recordTeamAttendance, getMemberAttendanceHistory, evaluateAttendanceWindow,
+      approvalRequests, addApprovalRequest, updateApprovalRequest, escalateApprovalToAdmin, deleteApprovalRequest,
+      chatMessages, sendChatMessage,
+      inspections, inspectionZones, addInspectionZone, updateInspectionZone, deleteInspectionZone, projectUpdates, addInspection, updateInspection, deleteInspection,
+      addWorkCompletionLog, updateWorkCompletionLog, deleteWorkCompletionLog,
+      materialConsumption, addMaterialConsumptionLog, updateMaterialConsumptionLog, deleteMaterialConsumptionLog,
+      workerLogs, addWorker, updateWorker, deleteWorker, recordWorkerAttendanceLog,
+      purchaseOrders, addPurchaseOrder, updatePurchaseOrder, deletePurchaseOrder,
       checklist, toggleCheck, addChecklistItem, updateChecklistItem, deleteChecklistItem,
       safetyAuditLogs, submitSafetyAudit, deleteSafetyAudit,
       enquiries, addEnquiry, updateEnquiry, deleteEnquiry, resendEnquiry,

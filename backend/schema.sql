@@ -78,6 +78,43 @@ CREATE TABLE IF NOT EXISTS public.civil_engineer (
   contact_no VARCHAR(15) NOT NULL
 );
 
+-- Dynamic per-role attendance columns on every tracked role table (excluding Admin & Client)
+ALTER TABLE public.project_manager ADD COLUMN IF NOT EXISTS last_attendance_date DATE;
+ALTER TABLE public.project_manager ADD COLUMN IF NOT EXISTS last_attendance_status VARCHAR(20);
+ALTER TABLE public.project_manager ADD COLUMN IF NOT EXISTS last_check_in VARCHAR(20);
+ALTER TABLE public.project_manager ADD COLUMN IF NOT EXISTS last_check_out VARCHAR(20);
+ALTER TABLE public.project_manager ADD COLUMN IF NOT EXISTS attendance_records JSONB NOT NULL DEFAULT '[]'::jsonb;
+
+ALTER TABLE public.civil_engineer ADD COLUMN IF NOT EXISTS last_attendance_date DATE;
+ALTER TABLE public.civil_engineer ADD COLUMN IF NOT EXISTS last_attendance_status VARCHAR(20);
+ALTER TABLE public.civil_engineer ADD COLUMN IF NOT EXISTS last_check_in VARCHAR(20);
+ALTER TABLE public.civil_engineer ADD COLUMN IF NOT EXISTS last_check_out VARCHAR(20);
+ALTER TABLE public.civil_engineer ADD COLUMN IF NOT EXISTS attendance_records JSONB NOT NULL DEFAULT '[]'::jsonb;
+
+ALTER TABLE public.safety_manager ADD COLUMN IF NOT EXISTS last_attendance_date DATE;
+ALTER TABLE public.safety_manager ADD COLUMN IF NOT EXISTS last_attendance_status VARCHAR(20);
+ALTER TABLE public.safety_manager ADD COLUMN IF NOT EXISTS last_check_in VARCHAR(20);
+ALTER TABLE public.safety_manager ADD COLUMN IF NOT EXISTS last_check_out VARCHAR(20);
+ALTER TABLE public.safety_manager ADD COLUMN IF NOT EXISTS attendance_records JSONB NOT NULL DEFAULT '[]'::jsonb;
+
+ALTER TABLE public.material_manager ADD COLUMN IF NOT EXISTS last_attendance_date DATE;
+ALTER TABLE public.material_manager ADD COLUMN IF NOT EXISTS last_attendance_status VARCHAR(20);
+ALTER TABLE public.material_manager ADD COLUMN IF NOT EXISTS last_check_in VARCHAR(20);
+ALTER TABLE public.material_manager ADD COLUMN IF NOT EXISTS last_check_out VARCHAR(20);
+ALTER TABLE public.material_manager ADD COLUMN IF NOT EXISTS attendance_records JSONB NOT NULL DEFAULT '[]'::jsonb;
+
+ALTER TABLE public.worker ADD COLUMN IF NOT EXISTS last_attendance_date DATE;
+ALTER TABLE public.worker ADD COLUMN IF NOT EXISTS last_attendance_status VARCHAR(20);
+ALTER TABLE public.worker ADD COLUMN IF NOT EXISTS last_check_in VARCHAR(20);
+ALTER TABLE public.worker ADD COLUMN IF NOT EXISTS last_check_out VARCHAR(20);
+ALTER TABLE public.worker ADD COLUMN IF NOT EXISTS attendance_records JSONB NOT NULL DEFAULT '[]'::jsonb;
+
+ALTER TABLE public.equipment_status ADD COLUMN IF NOT EXISTS last_attendance_date DATE;
+ALTER TABLE public.equipment_status ADD COLUMN IF NOT EXISTS last_attendance_status VARCHAR(20);
+ALTER TABLE public.equipment_status ADD COLUMN IF NOT EXISTS last_check_in VARCHAR(20);
+ALTER TABLE public.equipment_status ADD COLUMN IF NOT EXISTS last_check_out VARCHAR(20);
+ALTER TABLE public.equipment_status ADD COLUMN IF NOT EXISTS operator_attendance_records JSONB NOT NULL DEFAULT '[]'::jsonb;
+
 -- ============================================================
 -- 2. ADMIN PORTAL SIDEBAR MODULES (EXACT MODULE TABLES)
 -- ============================================================
@@ -684,6 +721,10 @@ CREATE POLICY "Client table admin delete" ON public.client FOR DELETE TO authent
 DROP POLICY IF EXISTS "PM table select" ON public.project_manager;
 CREATE POLICY "PM table select" ON public.project_manager FOR SELECT TO authenticated
   USING (public.is_staff() OR auth_uid = auth.uid() OR lower(email) = lower(COALESCE(auth.jwt()->>'email', '')));
+DROP POLICY IF EXISTS "PM table self attendance update" ON public.project_manager;
+CREATE POLICY "PM table self attendance update" ON public.project_manager FOR UPDATE TO authenticated
+  USING (auth_uid = auth.uid() OR lower(email) = lower(COALESCE(auth.jwt()->>'email', '')) OR public.is_admin())
+  WITH CHECK (auth_uid = auth.uid() OR lower(email) = lower(COALESCE(auth.jwt()->>'email', '')) OR public.is_admin());
 DROP POLICY IF EXISTS "PM table admin write" ON public.project_manager;
 CREATE POLICY "PM table admin write" ON public.project_manager FOR ALL TO authenticated
   USING (public.is_admin()) WITH CHECK (public.is_admin());
@@ -691,6 +732,10 @@ CREATE POLICY "PM table admin write" ON public.project_manager FOR ALL TO authen
 DROP POLICY IF EXISTS "CE table select" ON public.civil_engineer;
 CREATE POLICY "CE table select" ON public.civil_engineer FOR SELECT TO authenticated
   USING (public.is_staff() OR auth_uid = auth.uid() OR lower(email) = lower(COALESCE(auth.jwt()->>'email', '')));
+DROP POLICY IF EXISTS "CE table self attendance update" ON public.civil_engineer;
+CREATE POLICY "CE table self attendance update" ON public.civil_engineer FOR UPDATE TO authenticated
+  USING (auth_uid = auth.uid() OR lower(email) = lower(COALESCE(auth.jwt()->>'email', '')) OR public.get_my_role() IN ('admin', 'pm'))
+  WITH CHECK (auth_uid = auth.uid() OR lower(email) = lower(COALESCE(auth.jwt()->>'email', '')) OR public.get_my_role() IN ('admin', 'pm'));
 DROP POLICY IF EXISTS "CE table admin write" ON public.civil_engineer;
 CREATE POLICY "CE table admin write" ON public.civil_engineer FOR ALL TO authenticated
   USING (public.is_admin()) WITH CHECK (public.is_admin());
@@ -698,6 +743,10 @@ CREATE POLICY "CE table admin write" ON public.civil_engineer FOR ALL TO authent
 DROP POLICY IF EXISTS "MM table select" ON public.material_manager;
 CREATE POLICY "MM table select" ON public.material_manager FOR SELECT TO authenticated
   USING (public.is_staff() OR auth_uid = auth.uid() OR lower(email) = lower(COALESCE(auth.jwt()->>'email', '')));
+DROP POLICY IF EXISTS "MM table self attendance update" ON public.material_manager;
+CREATE POLICY "MM table self attendance update" ON public.material_manager FOR UPDATE TO authenticated
+  USING (auth_uid = auth.uid() OR lower(email) = lower(COALESCE(auth.jwt()->>'email', '')) OR public.get_my_role() IN ('admin', 'pm'))
+  WITH CHECK (auth_uid = auth.uid() OR lower(email) = lower(COALESCE(auth.jwt()->>'email', '')) OR public.get_my_role() IN ('admin', 'pm'));
 DROP POLICY IF EXISTS "MM table admin write" ON public.material_manager;
 CREATE POLICY "MM table admin write" ON public.material_manager FOR ALL TO authenticated
   USING (public.is_admin()) WITH CHECK (public.is_admin());
@@ -705,6 +754,10 @@ CREATE POLICY "MM table admin write" ON public.material_manager FOR ALL TO authe
 DROP POLICY IF EXISTS "SM table select" ON public.safety_manager;
 CREATE POLICY "SM table select" ON public.safety_manager FOR SELECT TO authenticated
   USING (public.is_staff() OR auth_uid = auth.uid() OR lower(email) = lower(COALESCE(auth.jwt()->>'email', '')));
+DROP POLICY IF EXISTS "SM table self attendance update" ON public.safety_manager;
+CREATE POLICY "SM table self attendance update" ON public.safety_manager FOR UPDATE TO authenticated
+  USING (auth_uid = auth.uid() OR lower(email) = lower(COALESCE(auth.jwt()->>'email', '')) OR public.get_my_role() IN ('admin', 'pm'))
+  WITH CHECK (auth_uid = auth.uid() OR lower(email) = lower(COALESCE(auth.jwt()->>'email', '')) OR public.get_my_role() IN ('admin', 'pm'));
 DROP POLICY IF EXISTS "SM table admin write" ON public.safety_manager;
 CREATE POLICY "SM table admin write" ON public.safety_manager FOR ALL TO authenticated
   USING (public.is_admin()) WITH CHECK (public.is_admin());
@@ -1329,3 +1382,258 @@ SELECT setval(pg_get_serial_sequence('public.manage_infrastructure', 'infra_id')
 SELECT setval(pg_get_serial_sequence('public.safety_checklist', 'checklist_id'), COALESCE((SELECT MAX(checklist_id) FROM public.safety_checklist), 1));
 SELECT setval(pg_get_serial_sequence('public.manage_slots', 'slot_id'), COALESCE((SELECT MAX(slot_id) FROM public.manage_slots), 1));
 SELECT setval(pg_get_serial_sequence('public.worker', 'worker_id'), COALESCE((SELECT MAX(worker_id) FROM public.worker), 1));
+
+-- =====================================================================
+-- SITE INSPECTIONS & LIVE PROJECT UPDATES SYNC (Real-Time Cross-Portal)
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS public.inspections (
+  id BIGSERIAL PRIMARY KEY,
+  project_id BIGINT REFERENCES public.project_management(project_id) ON DELETE SET NULL,
+  section_name VARCHAR(160) NOT NULL DEFAULT 'Site General',
+  item_name VARCHAR(255) NOT NULL,
+  severity VARCHAR(24) NOT NULL DEFAULT 'Medium'
+    CHECK (severity IN ('Low', 'Medium', 'High', 'Critical')),
+  status VARCHAR(24) NOT NULL DEFAULT 'Pending'
+    CHECK (status IN ('Pass', 'Fail', 'Pending')),
+  inspector_notes TEXT DEFAULT '',
+  inspector_name VARCHAR(120) DEFAULT '',
+  inspector_role VARCHAR(40) DEFAULT 'civil',
+  inspector_email VARCHAR(160) DEFAULT '',
+  timestamp TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.project_updates (
+  update_id BIGSERIAL PRIMARY KEY,
+  project_id BIGINT REFERENCES public.project_management(project_id) ON DELETE SET NULL,
+  source_module VARCHAR(60) NOT NULL DEFAULT 'inspection',
+  record_id VARCHAR(80) DEFAULT '',
+  summary TEXT NOT NULL,
+  status VARCHAR(40) DEFAULT '',
+  severity VARCHAR(24) DEFAULT 'Medium',
+  actor_name VARCHAR(120) DEFAULT '',
+  actor_role VARCHAR(40) DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.inspections ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.project_updates ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Staff manage inspections" ON public.inspections;
+CREATE POLICY "Staff manage inspections" ON public.inspections
+  FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Staff manage project updates" ON public.project_updates;
+CREATE POLICY "Staff manage project updates" ON public.project_updates
+  FOR ALL USING (true) WITH CHECK (true);
+
+INSERT INTO public.inspections (id, project_id, section_name, item_name, severity, status, inspector_notes, inspector_name, inspector_role) VALUES
+  (1, 1, 'Block A - Foundation', 'Rebar cover maintained (50mm)', 'Critical', 'Pass', 'Verified with laser level prior to pour', 'Ravi Kumar', 'civil'),
+  (2, 1, 'Block A - Foundation', 'Shuttering properly fixed & braced', 'High', 'Pass', 'Tie rods torqued cleanly', 'Ravi Kumar', 'civil'),
+  (3, 1, 'Block B - Columns', 'Column verticality & plumb checked', 'Critical', 'Fail', '3mm drift noted on C-4; realignment scheduled', 'Ravi Kumar', 'civil'),
+  (4, 2, 'Metro Pier Cap', 'Concrete cover blocks adequate', 'High', 'Pass', 'Spacer blocks verified every 1m', 'Ravi Kumar', 'civil'),
+  (5, 3, 'Site General', 'Site perimeter clean and debris-free', 'Low', 'Pass', 'Clear haulage path confirmed', 'Ravi Kumar', 'civil'),
+  (6, 3, 'Site General', 'Safety warning signage in place', 'Medium', 'Pending', 'Waiting on extra reflective boards', 'Ravi Kumar', 'civil')
+ON CONFLICT (id) DO NOTHING;
+
+SELECT setval(pg_get_serial_sequence('public.inspections', 'id'), COALESCE((SELECT MAX(id) FROM public.inspections), 1));
+
+-- =====================================================================
+-- MATERIAL CONSUMPTION & VENDOR TRACKING (Multi-Portal Sync)
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS public.material_consumption (
+  consumption_id BIGSERIAL PRIMARY KEY,
+  project_id BIGINT REFERENCES public.project_management(project_id) ON DELETE SET NULL,
+  material_name VARCHAR(180) NOT NULL,
+  quantity NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  unit VARCHAR(40) NOT NULL DEFAULT 'Bags',
+  vendor_name VARCHAR(180) DEFAULT '',
+  purpose TEXT DEFAULT '',
+  log_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  status VARCHAR(24) NOT NULL DEFAULT 'Pending'
+    CHECK (status IN ('Pending', 'Verified', 'Rejected')),
+  entered_by VARCHAR(120) DEFAULT '',
+  entered_role VARCHAR(40) DEFAULT 'civil',
+  verified_by VARCHAR(120) DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.material_consumption ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Staff manage material consumption" ON public.material_consumption;
+CREATE POLICY "Staff manage material consumption" ON public.material_consumption
+  FOR ALL USING (true) WITH CHECK (true);
+
+INSERT INTO public.material_consumption (consumption_id, project_id, material_name, quantity, unit, vendor_name, purpose, log_date, status, entered_by, entered_role) VALUES
+  (1, 1, 'OPC 53 Cement (Ambuja)', 45, 'Bags', 'Ambuja Cement', 'Column casting Block A', '2026-12-30', 'Verified', 'Ravi Kumar', 'civil'),
+  (2, 1, 'TMT Steel Rebar 16mm', 1.2, 'MT', 'Tata Steel', 'Roof slab reinforcement', '2026-12-30', 'Pending', 'Ravi Kumar', 'civil'),
+  (3, 2, 'River Sand', 12, 'Cu.M', 'Stone Quarry', 'Masonry mortar mix', '2026-12-29', 'Verified', 'Ravi Kumar', 'civil')
+ON CONFLICT (consumption_id) DO NOTHING;
+
+SELECT setval(pg_get_serial_sequence('public.material_consumption', 'consumption_id'), COALESCE((SELECT MAX(consumption_id) FROM public.material_consumption), 1));
+
+-- =====================================================================
+-- WORKFORCE MANAGEMENT & AUTOMATED WAGE LOGS (Multi-Portal Sync)
+-- =====================================================================
+ALTER TABLE public.worker
+  ADD COLUMN IF NOT EXISTS trade VARCHAR(80) DEFAULT 'Mason',
+  ADD COLUMN IF NOT EXISTS daily_rate NUMERIC(10, 2) NOT NULL DEFAULT 650,
+  ADD COLUMN IF NOT EXISTS status VARCHAR(24) NOT NULL DEFAULT 'Active',
+  ADD COLUMN IF NOT EXISTS site_location VARCHAR(120) DEFAULT 'Ahmedabad';
+
+CREATE TABLE IF NOT EXISTS public.worker_attendance_logs (
+  log_id BIGSERIAL PRIMARY KEY,
+  worker_id BIGINT REFERENCES public.worker(worker_id) ON DELETE CASCADE,
+  log_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  punch_in VARCHAR(20) DEFAULT '',
+  punch_out VARCHAR(20) DEFAULT '',
+  hours_worked NUMERIC(5, 2) NOT NULL DEFAULT 0,
+  daily_rate_snapshot NUMERIC(10, 2) NOT NULL DEFAULT 650,
+  generated_wage NUMERIC(10, 2) NOT NULL DEFAULT 0,
+  status VARCHAR(24) NOT NULL DEFAULT 'Present',
+  logged_by VARCHAR(120) DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.worker_attendance_logs ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Staff manage worker attendance logs" ON public.worker_attendance_logs;
+CREATE POLICY "Staff manage worker attendance logs" ON public.worker_attendance_logs
+  FOR ALL USING (true) WITH CHECK (true);
+
+-- =====================================================================
+-- STRICT RBAC AUTH TRIGGER & ADMIN-ONLY PROFILES SECURITY
+-- =====================================================================
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS status VARCHAR(24) NOT NULL DEFAULT 'active';
+
+CREATE OR REPLACE FUNCTION public.is_admin_jwt()
+RETURNS BOOLEAN
+LANGUAGE sql
+SECURITY DEFINER
+STABLE
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.profiles p
+    WHERE p.id = auth.uid()
+      AND p.role = 'admin'
+      AND p.is_active = TRUE
+      AND COALESCE(p.status, 'active') = 'active'
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.handle_new_auth_user()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_email TEXT := LOWER(COALESCE(NEW.email, ''));
+  v_name TEXT := COALESCE(NEW.raw_user_meta_data->>'name', NEW.raw_user_meta_data->>'full_name', SPLIT_PART(v_email, '@', 1), 'User');
+  v_role TEXT := 'client';
+BEGIN
+  IF v_email = 'heetgohil12345@gmail.com' THEN
+    v_role := 'admin';
+  ELSE
+    SELECT a.role INTO v_role
+    FROM public.staff_role_allowlist a
+    WHERE LOWER(a.email) = v_email
+    LIMIT 1;
+    IF v_role IS NULL THEN
+      v_role := COALESCE(NULLIF(NEW.raw_user_meta_data->>'role', ''), 'client');
+    END IF;
+  END IF;
+
+  INSERT INTO public.profiles (id, email, name, role, status, is_active)
+  VALUES (NEW.id, v_email, v_name, v_role, 'active', TRUE)
+  ON CONFLICT (id) DO UPDATE SET
+    email = EXCLUDED.email,
+    name = COALESCE(NULLIF(public.profiles.name, ''), EXCLUDED.name),
+    role = COALESCE(public.profiles.role, EXCLUDED.role),
+    status = COALESCE(public.profiles.status, 'active'),
+    is_active = COALESCE(public.profiles.is_active, TRUE);
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW
+  EXECUTE FUNCTION public.handle_new_auth_user();
+
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Admin only profile creation" ON public.profiles;
+CREATE POLICY "Admin only profile creation" ON public.profiles
+  FOR INSERT
+  WITH CHECK (public.is_admin_jwt() OR auth.uid() = id);
+
+-- =====================================================================
+-- PURCHASE ORDERS MANAGEMENT (Material, PM & Admin Live Sync)
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS public.purchase_orders (
+  po_id BIGSERIAL PRIMARY KEY,
+  po_number VARCHAR(40) UNIQUE NOT NULL,
+  project_id BIGINT REFERENCES public.project_management(project_id) ON DELETE SET NULL,
+  material_name VARCHAR(180) NOT NULL,
+  category VARCHAR(60) DEFAULT 'Material',
+  quantity NUMERIC(12, 2) NOT NULL DEFAULT 1,
+  unit VARCHAR(40) NOT NULL DEFAULT 'Bags',
+  unit_price NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  gst_rate NUMERIC(5, 2) NOT NULL DEFAULT 18,
+  total_amount NUMERIC(14, 2) NOT NULL DEFAULT 0,
+  supplier_name VARCHAR(180) DEFAULT '',
+  order_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  status VARCHAR(24) NOT NULL DEFAULT 'Ordered'
+    CHECK (status IN ('Ordered', 'In Transit', 'Delivered')),
+  created_by VARCHAR(120) DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.purchase_orders ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Staff manage purchase orders" ON public.purchase_orders;
+CREATE POLICY "Staff manage purchase orders" ON public.purchase_orders
+  FOR ALL USING (true) WITH CHECK (true);
+
+INSERT INTO public.purchase_orders (po_id, po_number, project_id, material_name, category, quantity, unit, unit_price, gst_rate, total_amount, supplier_name, order_date, status, created_by) VALUES
+  (1, 'PO-2026-201', 1, 'OPC 53 Cement (Ambuja)', 'Material', 500, 'Bags', 395, 18, 233050, 'Ambuja Cement', '2026-12-28', 'Delivered', 'Sneha Mehta'),
+  (2, 'PO-2026-202', 2, 'TMT Steel Rebar 16mm', 'Material', 10, 'MT', 62000, 18, 731600, 'Tata Steel', '2026-12-29', 'In Transit', 'Sneha Mehta'),
+  (3, 'PO-2026-203', 3, 'Hydraulic Vibrator Roller', 'Equipment', 2, 'Units', 145000, 18, 342200, 'Apex Heavy Rentals', '2026-12-30', 'Ordered', 'Sneha Mehta')
+ON CONFLICT (po_id) DO NOTHING;
+
+SELECT setval(pg_get_serial_sequence('public.purchase_orders', 'po_id'), COALESCE((SELECT MAX(po_id) FROM public.purchase_orders), 1));
+
+-- =====================================================================
+-- SECURE OTP VERIFICATION TABLE (Backend Service Role Only)
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS public.otp_verifications (
+  id BIGSERIAL PRIMARY KEY,
+  email VARCHAR(180) NOT NULL,
+  phone VARCHAR(24) DEFAULT '',
+  purpose VARCHAR(40) NOT NULL DEFAULT 'password_reset',
+  otp_hash TEXT NOT NULL,
+  attempts INT NOT NULL DEFAULT 0,
+  max_attempts INT NOT NULL DEFAULT 5,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ NULL,
+  invalidated BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_otp_email_purpose_created
+  ON public.otp_verifications (email, purpose, created_at DESC);
+
+ALTER TABLE public.otp_verifications ENABLE ROW LEVEL SECURITY;
+
+-- Restrict direct browser/anon access; only backend service_role should access hashes
+DROP POLICY IF EXISTS "No public access to otp_verifications" ON public.otp_verifications;
+CREATE POLICY "No public access to otp_verifications" ON public.otp_verifications
+  FOR ALL USING (FALSE) WITH CHECK (FALSE);

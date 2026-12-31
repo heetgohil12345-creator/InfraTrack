@@ -1,24 +1,323 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
+import {
+  Package, AlertTriangle, Truck, Wrench, ShoppingCart,
+  Search, ArrowUpDown, ArrowRight, CheckCircle2, MessageSquare, FileText,
+} from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
-import ManageInventory from '../admin/ManageInventory';
 
-// ======== MATERIAL MANAGER DASHBOARD ========
-export function MaterialDashboard() {
-  const { inventory, equipment } = useApp();
+// ======== MATERIAL & EQUIPMENT MANAGER DASHBOARD ========
+export function MaterialDashboard({ onNav }) {
+  const { inventory = [], equipment = [], purchaseOrders = [] } = useApp();
   const { user } = useAuth();
-  const lowStock = inventory.filter(i =>i.qty <= i.minQty * 1.3).length;
-  const operational = equipment.filter(e =>e.status === 'Operational').length;
+
+  const [eqSearch, setEqSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('All');
+  const [sortBy, setSortBy] = useState({ key: 'name', dir: 'asc' });
+
+  const lowStockItems = useMemo(
+    () => inventory.filter(i => Number(i.qty) <= Number(i.minQty) * 1.3),
+    [inventory]
+  );
+  const operationalCount = useMemo(
+    () => equipment.filter(e => e.status === 'Operational').length,
+    [equipment]
+  );
+  const maintenanceCount = useMemo(
+    () => equipment.filter(e => e.status === 'Under Maintenance').length,
+    [equipment]
+  );
+  const activePOCount = useMemo(
+    () => purchaseOrders.filter(po => po.status !== 'Delivered').length,
+    [purchaseOrders]
+  );
+
+  function toggleSort(key) {
+    setSortBy(prev => ({
+      key,
+      dir: prev.key === key && prev.dir === 'asc' ? 'desc' : 'asc',
+    }));
+  }
+
+  const filteredEquipment = useMemo(() => {
+    const q = eqSearch.trim().toLowerCase();
+    const list = equipment.filter(e => {
+      if (statusFilter !== 'All' && e.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        String(e.name || '').toLowerCase().includes(q) ||
+        String(e.type || '').toLowerCase().includes(q) ||
+        String(e.location || e.physical_location || '').toLowerCase().includes(q) ||
+        String(e.operator || e.operator_name || '').toLowerCase().includes(q)
+      );
+    });
+    return [...list].sort((a, b) => {
+      const av = String(a[sortBy.key] ?? a[`${sortBy.key}_name`] ?? '').toLowerCase();
+      const bv = String(b[sortBy.key] ?? b[`${sortBy.key}_name`] ?? '').toLowerCase();
+      if (av < bv) return sortBy.dir === 'asc' ? -1 : 1;
+      if (av > bv) return sortBy.dir === 'asc' ? 1 : -1;
+      return 0;
+    });
+  }, [equipment, eqSearch, statusFilter, sortBy]);
+
+  const kpiWidgets = [
+    {
+      label: 'Total Inventory Items',
+      value: inventory.length,
+      sub: 'Open inventory ledger',
+      icon: Package,
+      color: '#60a5fa',
+      border: 'rgba(59,130,246,0.38)',
+      target: 'inventory',
+    },
+    {
+      label: 'Low Stock Alerts',
+      value: lowStockItems.length,
+      sub: 'Reorder threshold flagged',
+      icon: AlertTriangle,
+      color: '#fbbf24',
+      border: 'rgba(245,158,11,0.42)',
+      target: 'inventory',
+    },
+    {
+      label: 'Equipment Operational',
+      value: operationalCount,
+      sub: `${maintenanceCount} under maintenance`,
+      icon: Truck,
+      color: '#34d399',
+      border: 'rgba(16,185,129,0.4)',
+      target: 'status',
+    },
+    {
+      label: 'Active Purchase Orders',
+      value: activePOCount,
+      sub: `${purchaseOrders.length} total POs tracked`,
+      icon: ShoppingCart,
+      color: '#a78bfa',
+      border: 'rgba(139,92,246,0.42)',
+      target: 'purchase',
+    },
+  ];
+
+  const statusBadge = (status) =>
+    status === 'Operational' ? 'badge-green' : status === 'Under Maintenance' ? 'badge-amber' : 'badge-slate';
 
   return (
-    <div>      <div className="page-header">        <div>          <div className="page-title">Material & Equipment Dashboard</div>          <div className="page-subtitle">Supply chain and equipment overview for {user?.name}</div>        </div>      </div>
-      <div className="card-grid card-grid-4"style={{ marginBottom: 24 }}>        <div className="stat-card"><div className="stat-label">Total Items</div><div className="stat-value">{inventory.length}</div></div>        <div className="stat-card yellow"><div className="stat-label">Low Stock</div><div className="stat-value">{lowStock}</div></div>        <div className="stat-card green"><div className="stat-label">Equipment Operational</div><div className="stat-value">{operational}</div></div>        <div className="stat-card red"><div className="stat-label">Under Maintenance</div><div className="stat-value">{equipment.filter(e =>e.status === 'Under Maintenance').length}</div></div>      </div>
-      <div className="card-grid card-grid-2">        <div className="card">          <div className="card-title"style={{ marginBottom: 14 }}>Low Stock Alerts</div>          {inventory.filter(i =>i.qty <= i.minQty * 1.3).map(item =>(
-            <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '9px 12px', background: 'rgba(212,160,23,0.08)', border: '1px solid rgba(212,160,23,0.2)', borderRadius: 7, marginBottom: 8 }}>              <div>                <div style={{ fontWeight: 600, fontSize: '0.85rem' }}>{item.name}</div>                <div style={{ fontSize: '0.74rem', color: 'var(--text-on-dark-muted)' }}>Min: {item.minQty} {item.unit}</div>              </div>              <div style={{ textAlign: 'right' }}>                <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, color: item.qty <= item.minQty ? '#e88' : 'var(--col-safety)' }}>{item.qty}</div>                <div style={{ fontSize: '0.72rem', color: 'var(--text-on-dark-muted)' }}>{item.unit}</div>              </div>            </div>          ))}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      {/* Header */}
+      <div className="page-header" style={{ marginBottom: 0 }}>
+        <div>
+          <div className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Wrench size={22} />
+            Material &amp; Equipment Dashboard
+          </div>
+          <div className="page-subtitle">
+            Interactive supply chain, live PO sync &amp; fleet overview for {user?.name || 'Manager'}
+          </div>
         </div>
-        <div className="card">          <div className="card-title"style={{ marginBottom: 14 }}>Equipment Summary</div>          {equipment.map(e =>(
-            <div key={e.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', borderBottom: '1px solid rgba(255,255,255,0.04)' }}>              <div>                <div style={{ fontSize: '0.84rem', fontWeight: 600 }}>{e.name}</div>                <div style={{ fontSize: '0.73rem', color: 'var(--text-on-dark-muted)' }}>{e.type}</div>              </div>              <span className={`badge ${e.status === 'Operational' ? 'badge-green' : e.status === 'Under Maintenance' ? 'badge-yellow' : 'badge-grey'}`} style={{ fontSize: '0.7rem' }}>{e.status}</span>            </div>          ))}
-        </div>      </div>    </div>  );
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <span className="badge badge-green" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 10px' }}>
+            <span className="sync-dot-live" /> Live Synced
+          </span>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => onNav?.('purchase')}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+          >
+            <ShoppingCart size={14} /> Open Purchase Orders
+          </button>
+        </div>
+      </div>
+
+      {/* Interactive Clickable KPI Widgets */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14 }}>
+        {kpiWidgets.map(w => {
+          const Icon = w.icon;
+          return (
+            <button
+              key={w.label}
+              type="button"
+              onClick={() => onNav?.(w.target)}
+              style={{
+                textAlign: 'left',
+                cursor: 'pointer',
+                padding: '18px 20px',
+                borderRadius: 16,
+                background: 'linear-gradient(145deg, rgba(15,23,42,0.88), rgba(30,41,59,0.72))',
+                border: `1px solid ${w.border}`,
+                backdropFilter: 'blur(12px)',
+                color: 'var(--text-on-dark)',
+                transition: 'transform 0.2s ease, box-shadow 0.2s ease',
+              }}
+              onMouseEnter={e => {
+                e.currentTarget.style.transform = 'translateY(-3px)';
+                e.currentTarget.style.boxShadow = '0 14px 30px rgba(2,6,23,0.45)';
+              }}
+              onMouseLeave={e => {
+                e.currentTarget.style.transform = 'translateY(0)';
+                e.currentTarget.style.boxShadow = 'none';
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <span style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-on-dark-muted)' }}>
+                  {w.label}
+                </span>
+                <Icon size={17} color={w.color} />
+              </div>
+              <div style={{ fontSize: '2rem', fontWeight: 900, fontFamily: 'var(--font-mono)', lineHeight: 1.1 }}>
+                {w.value}
+              </div>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-on-dark-muted)', marginTop: 6, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>{w.sub}</span>
+                <ArrowRight size={13} color={w.color} />
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Zero-Latency Navigation Dock */}
+      <div className="card" style={{ padding: 14, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+        <button type="button" className="btn btn-sm btn-secondary" onClick={() => onNav?.('inventory')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <Package size={14} /> Manage Inventory
+        </button>
+        <button type="button" className="btn btn-sm btn-secondary" onClick={() => onNav?.('purchase')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <ShoppingCart size={14} /> Purchase Orders
+        </button>
+        <button type="button" className="btn btn-sm btn-secondary" onClick={() => onNav?.('status')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <Truck size={14} /> Equipment Status
+        </button>
+        <button type="button" className="btn btn-sm btn-secondary" onClick={() => onNav?.('approvals')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <FileText size={14} /> Approvals Hub
+        </button>
+        <button type="button" className="btn btn-sm btn-secondary" onClick={() => onNav?.('communication')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <MessageSquare size={14} /> Team Chat
+        </button>
+      </div>
+
+      {/* Low Stock Alerts */}
+      <div className="card" style={{ padding: 18 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 10, flexWrap: 'wrap' }}>
+          <div className="card-title" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <AlertTriangle size={17} color="#fbbf24" /> Low Stock Alerts ({lowStockItems.length})
+          </div>
+          <button type="button" className="btn btn-sm btn-primary" onClick={() => onNav?.('purchase')}>
+            Create PO
+          </button>
+        </div>
+        {lowStockItems.length === 0 ? (
+          <div style={{ fontSize: '0.84rem', color: 'var(--text-on-dark-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <CheckCircle2 size={15} color="#34d399" /> All stocked materials are above minimum reorder thresholds.
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
+            {lowStockItems.map(item => (
+              <div
+                key={item.id}
+                onClick={() => onNav?.('purchase')}
+                style={{
+                  cursor: 'pointer',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  padding: '10px 13px',
+                  background: 'rgba(245,158,11,0.08)',
+                  border: '1px solid rgba(245,158,11,0.28)',
+                  borderRadius: 11,
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>{item.name}</div>
+                  <div style={{ fontSize: '0.73rem', color: 'var(--text-on-dark-muted)' }}>Min: {item.minQty} {item.unit}</div>
+                </div>
+                <div style={{ textAlign: 'right' }}>
+                  <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, color: item.qty <= item.minQty ? '#fca5a5' : '#fbbf24' }}>{item.qty}</div>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--text-on-dark-muted)' }}>{item.unit}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Fully Searchable, Sortable Equipment Table */}
+      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div style={{ padding: '16px 18px', borderBottom: '1px solid rgba(255,255,255,0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div className="card-title" style={{ margin: 0 }}>Fleet &amp; Equipment Directory ({filteredEquipment.length})</div>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div className="search-bar" style={{ width: 230 }}>
+              <Search size={14} color="var(--text-on-dark-muted)" />
+              <input
+                placeholder="Search equipment, type, site..."
+                value={eqSearch}
+                onChange={e => setEqSearch(e.target.value)}
+              />
+            </div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {['All', 'Operational', 'Under Maintenance', 'Idle'].map(st => (
+                <button
+                  key={st}
+                  type="button"
+                  className={`btn btn-sm ${statusFilter === st ? 'btn-primary' : 'btn-secondary'}`}
+                  onClick={() => setStatusFilter(st)}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                {[
+                  ['name', 'Equipment Name'],
+                  ['type', 'Type'],
+                  ['location', 'Site Location'],
+                  ['operator', 'Operator'],
+                  ['status', 'Status'],
+                ].map(([key, label]) => (
+                  <th
+                    key={key}
+                    onClick={() => toggleSort(key)}
+                    style={{ cursor: 'pointer', userSelect: 'none' }}
+                    title={`Sort by ${label}`}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      {label}
+                      <ArrowUpDown size={12} style={{ opacity: sortBy.key === key ? 1 : 0.4 }} />
+                    </span>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filteredEquipment.length === 0 ? (
+                <tr>
+                  <td colSpan={5} style={{ textAlign: 'center', padding: 28, color: 'var(--text-on-dark-muted)' }}>
+                    No equipment records match this search or status filter.
+                  </td>
+                </tr>
+              ) : (
+                filteredEquipment.map(e => (
+                  <tr key={e.id} onClick={() => onNav?.('status')} style={{ cursor: 'pointer' }}>
+                    <td style={{ fontWeight: 700 }}>{e.name}</td>
+                    <td><span className="badge badge-slate">{e.type}</span></td>
+                    <td style={{ fontSize: '0.82rem' }}>{e.location || e.physical_location || '—'}</td>
+                    <td style={{ fontSize: '0.82rem', color: 'var(--text-on-dark-muted)' }}>{e.operator || e.operator_name || 'Unassigned'}</td>
+                    <td><span className={`badge ${statusBadge(e.status)}`}>{e.status}</span></td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 // Reuse admin inventory

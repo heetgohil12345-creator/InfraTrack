@@ -34,26 +34,24 @@ import GenerateReports from './pages/admin/GenerateReports';
 import SystemSettings from './pages/admin/SystemSettings';
 import {
   ManageInfrastructure,
-  ApprovalProducts, PaymentDetails
+  PaymentDetails
 } from './pages/admin/AdminModules';
 
 // PM
 import {
   PMDashboard, ProjectPlanningMonitoring,
-  AICostPrediction, AIMaterialPrediction, PMApprovals,
-  PMCommunication, CEAttendance,
 } from './pages/pm/PMModules';
 
 // Civil
 import {
-  CivilDashboard, SiteInspection, MaterialConsumption,
-  WorkCompletion, ManageWorkers, CivilAttendance
+  CivilDashboard,
 } from './pages/civil/CivilModules';
 
 // Material Manager
 import {
-  MaterialDashboard, PurchaseMaterial, VendorFeedback
+  MaterialDashboard, VendorFeedback
 } from './pages/material/MaterialModules';
+import PurchaseMaterial from './pages/common/PurchaseMaterial';
 
 // Safety
 import {
@@ -69,6 +67,14 @@ import {
 // Shared
 import ManageProfile from './pages/common/ManageProfile';
 import ManageIssues from './pages/common/ManageIssues';
+import TeamAttendance from './pages/common/TeamAttendance';
+import ManageApprovals from './pages/common/ManageApprovals';
+import TeamCommunication from './pages/common/TeamCommunication';
+import AdvancedEstimation from './pages/common/AdvancedEstimation';
+import SiteInspection from './pages/common/SiteInspection';
+import WorkCompletion from './pages/common/WorkCompletion';
+import MaterialConsumption from './pages/common/MaterialConsumption';
+import ManageWorkers from './pages/common/ManageWorkers';
 
 // ============================================================
 // ADMIN PORTAL
@@ -89,20 +95,28 @@ function AdminPortal({ active, onNav }) {
     projects: <AdminProjects />,
     staff: <CreateUser initialTab={staffTab} />,
     inventory: <ManageInventory />,
+    purchase: <PurchaseMaterial />,
     salaries: <ManageSalaries />,
     payments: <PaymentDetails />,
     reports: <GenerateReports />,
+    estimation: <AdvancedEstimation initialTab="cost" />,
     equipment: <EquipmentStatus />,
-    approvals: <ApprovalProducts onNav={handleDashboardNav} />,
+    approvals: <ManageApprovals />,
     amenities: <ManageGalleries initialTab="amenities" key="amenities-tab" />,
     infrastructure: <ManageInfrastructure />,
     safety: <AdminSafetyChecklist />,
+    inspection: <SiteInspection />,
+    work: <WorkCompletion />,
+    material: <MaterialConsumption />,
+    workers: <ManageWorkers />,
     issues: <ManageIssues />,
+    communication: <TeamCommunication />,
     gallery: <ManageGalleries initialTab="galleries" key="galleries-tab" />,
     enquiries: <ManageEnquiries />,
     appointments: <ManageAppointments initialTab="appointments" key="appointments-tab" />,
     slots: <ManageAppointments initialTab="slots" key="slots-tab" />,
     settings: <SystemSettings />,
+    profile: <ManageProfile />,
   };
   return pages[active] || <AdminDashboard onNav={handleDashboardNav} />;
 }
@@ -115,14 +129,20 @@ function PMPortal({ active, onNav }) {
     dashboard: <PMDashboard onNav={onNav} />,
     planning: <ProjectPlanningMonitoring initialTab="gantt" key="pm-planning-tab" />,
     monitoring: <ProjectPlanningMonitoring initialTab="monitoring" key="pm-monitoring-tab" />,
+    inspection: <SiteInspection />,
+    work: <WorkCompletion />,
+    material: <MaterialConsumption />,
+    purchase: <PurchaseMaterial />,
+    workers: <ManageWorkers />,
     issues: <ManageIssues />,
-    attendance: <CEAttendance />,
-    approvals: <PMApprovals />,
+    attendance: <TeamAttendance />,
+    approvals: <ManageApprovals />,
     appointments: <ManageAppointments />,
     enquiries: <ManageEnquiries />,
-    communication: <PMCommunication />,
-    aicost: <AICostPrediction />,
-    aimaterial: <AIMaterialPrediction />,
+    communication: <TeamCommunication />,
+    estimation: <AdvancedEstimation initialTab="cost" key="est-hub" />,
+    aicost: <AdvancedEstimation initialTab="cost" key="est-cost" />,
+    aimaterial: <AdvancedEstimation initialTab="materials" key="est-mat" />,
     equipment: <EquipmentStatus readOnly />,
     profile: <ManageProfile />,
   };
@@ -132,37 +152,40 @@ function PMPortal({ active, onNav }) {
 // ============================================================
 // CIVIL PORTAL
 // ============================================================
-function CivilPortal({ active }) {
+function CivilPortal({ active, onNav }) {
   const pages = {
-    dashboard: <CivilDashboard />,
+    dashboard: <CivilDashboard onNav={onNav} />,
     inspection: <SiteInspection />,
     work: <WorkCompletion />,
     material: <MaterialConsumption />,
-    issues: <ManageIssues />,
+    purchase: <PurchaseMaterial />,
     workers: <ManageWorkers />,
-    attendance: <CivilAttendance />,
+    issues: <ManageIssues />,
+    approvals: <ManageApprovals />,
+    communication: <TeamCommunication />,
     equipment: <EquipmentStatus readOnly />,
     profile: <ManageProfile />,
   };
-  return pages[active] || <CivilDashboard />;
+  return pages[active] || <CivilDashboard onNav={onNav} />;
 }
 
 // ============================================================
 // MATERIAL PORTAL
 // ============================================================
-function MaterialPortal({ active }) {
+function MaterialPortal({ active, onNav }) {
   const pages = {
-    dashboard: <MaterialDashboard />,
+    dashboard: <MaterialDashboard onNav={onNav} />,
     inventory: <ManageInventory />,
     purchase: <PurchaseMaterial />,
     equipment: <ManageInventory />,
     status: <EquipmentStatus />,
     feedback: <VendorFeedback />,
     issues: <ManageIssues />,
-    attendance: <CivilAttendance />,
+    approvals: <ManageApprovals />,
+    communication: <TeamCommunication />,
     profile: <ManageProfile />,
   };
-  return pages[active] || <MaterialDashboard />;
+  return pages[active] || <MaterialDashboard onNav={onNav} />;
 }
 
 // ============================================================
@@ -175,7 +198,8 @@ function SafetyPortal({ active }) {
     fire: <FireSafety />,
     accident: <AccidentReport />,
     issues: <ManageIssues />,
-    attendance: <CivilAttendance />,
+    approvals: <ManageApprovals />,
+    communication: <TeamCommunication />,
     profile: <ManageProfile />,
   };
   return pages[active] || <SafetyDashboard />;
@@ -252,7 +276,7 @@ function PortalShell({ children, role, activeKey, onNav }) {
 
   return (
     <div className="app-shell">
-      <Navbar onMenuToggle={() => setSidebarOpen(p => !p)} />
+      <Navbar onMenuToggle={() => setSidebarOpen(p => !p)} onViewProfile={() => setActive('profile')} />
       <div className="app-body">
         <Sidebar
           activeKey={active}

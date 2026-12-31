@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Menu, Building2, ChevronDown, LogOut, Sun, Moon } from 'lucide-react';
+import { Menu, Building2, ChevronDown, LogOut, Sun, Moon, User } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
 import { AboutModal, ContactModal, LegalModal } from './LegalModals';
 
-export default function Navbar({ onMenuToggle }) {
+export default function Navbar({ onMenuToggle, onViewProfile }) {
   const { user, logout } = useAuth();
   const { settings, setThemeMode } = useSettings();
   const theme = settings.themeMode || 'navy';
@@ -63,7 +63,21 @@ export default function Navbar({ onMenuToggle }) {
                   borderRadius: 10, boxShadow: '0 10px 28px rgba(15,23,42,0.16)',
                   zIndex: 9999, overflow: 'hidden',
                 }}>                  <div style={{ padding: '8px 14px', borderBottom: '1px solid rgba(255,255,255,0.07)', fontSize: '0.75rem', color: 'var(--text-on-dark-muted)' }}>                    {user.email}
-                  </div>                  <button onClick={() =>{ setShowUserMenu(false); logout(); }} style={{
+                  </div>
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); setShowUserMenu(false); onViewProfile?.(); }}
+                    style={{
+                      display: 'flex', alignItems: 'center', gap: 8, width: '100%',
+                      padding: '10px 14px', background: 'none', border: 'none',
+                      borderBottom: '1px solid rgba(255,255,255,0.07)',
+                      color: theme === 'navy' ? '#e2e8f0' : '#0f172a',
+                      fontSize: '0.84rem', fontWeight: 600, cursor: 'pointer', textAlign: 'left',
+                    }}
+                  >
+                    <User size={15} /> View Profile
+                  </button>
+                  <button onClick={(e) =>{ e.stopPropagation(); setShowUserMenu(false); logout(); }} style={{
                     display: 'flex', alignItems: 'center', gap: 8, width: '100%',
                     padding: '10px 14px', background: 'none', border: 'none',
                     color: '#e88', fontSize: '0.84rem', cursor: 'pointer', textAlign: 'left',

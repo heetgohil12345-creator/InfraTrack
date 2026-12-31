@@ -67,9 +67,18 @@ export default function LoginPage({ initialMode = 'signin' }) {
   const [modal, setModal] = useState(null);
   const [detectedRole, setDetectedRole] = useState('');
   const [resetSent, setResetSent] = useState(false);
+  const [resetCooldown, setResetCooldown] = useState(0);
   const [fieldsUnlocked, setFieldsUnlocked] = useState(false);
   const [resetForm, setResetForm] = useState(EMPTY_RESET_FORM);
   const [signupForm, setSignupForm] = useState(EMPTY_SIGNUP_FORM);
+
+  useEffect(() => {
+    if (resetCooldown <= 0) return undefined;
+    const id = setInterval(() => {
+      setResetCooldown(prev => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [resetCooldown]);
 
   const signinFormRef = useRef(null);
   const forgotFormRef = useRef(null);
@@ -205,6 +214,7 @@ export default function LoginPage({ initialMode = 'signin' }) {
 
   async function handleRequestReset(e) {
     e?.preventDefault?.();
+    if (resetCooldown > 0) return;
     setError('');
     setSuccessMsg('');
     const targetEmail = resetForm.email.trim();
@@ -220,11 +230,15 @@ export default function LoginPage({ initialMode = 'signin' }) {
     const res = await requestPasswordReset(targetEmail);
     setLoading(false);
     if (!res.ok) {
+      if (res.rateLimited) {
+        setResetCooldown(res.retryAfterSec || 60);
+      }
       setError(res.error);
       showToast?.(res.error, 'error');
       return;
     }
     setResetSent(true);
+    setResetCooldown(60);
     setSuccessMsg(res.message);
     showToast?.('Password reset email sent!', 'success');
   }
@@ -392,35 +406,21 @@ export default function LoginPage({ initialMode = 'signin' }) {
               : 'Client Sign Up'}
           </h1>
 
-          {/* Mode Toggle (hidden in dedicated Forgot/Recovery screens) */}
+          {/* Mode Notice: Admin-Only Account Provisioning */}
           {(mode === 'signin' || mode === 'signup') && (
-            <div className="login-mode-switch">
-              <button
-                type="button"
-                className={`login-mode-btn ${mode === 'signin' ? 'active' : ''}`}
-                onClick={() => {
-                  setMode('signin');
-                  setPassword('');
-                  setSignupForm(f => ({ ...f, password: '', confirmPassword: '' }));
-                  setError('');
-                  setSuccessMsg('');
-                }}
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                className={`login-mode-btn ${mode === 'signup' ? 'active' : ''}`}
-                onClick={() => {
-                  setMode('signup');
-                  setPassword('');
-                  setSignupForm(f => ({ ...f, password: '', confirmPassword: '' }));
-                  setError('');
-                  setSuccessMsg('');
-                }}
-              >
-                Client Sign Up
-              </button>
+            <div
+              style={{
+                padding: '9px 12px',
+                borderRadius: 10,
+                marginBottom: 14,
+                fontSize: '0.76rem',
+                textAlign: 'center',
+                background: 'rgba(59,130,246,0.12)',
+                border: '1px solid rgba(96,165,250,0.32)',
+                color: '#cbd5e1',
+              }}
+            >
+              Strict RBAC Active · Accounts are provisioned by Administration only.
             </div>
           )}
 
@@ -658,21 +658,41 @@ export default function LoginPage({ initialMode = 'signin' }) {
                 </div>
               )}
 
-              <button type="submit" className="login-minimal-submit" disabled={loading}>
+              <button
+                type="submit"
+                className="login-minimal-submit"
+                disabled={loading || (!resetSent && resetCooldown > 0)}
+              >
                 {loading
                   ? (resetSent ? 'RESETTING PASSWORD...' : 'SENDING RESET EMAIL...')
-                  : (resetSent ? 'VERIFY OTP & RESET PASSWORD' : 'SEND RESET LINK / OTP')}
+                  : resetSent
+                    ? 'VERIFY OTP & RESET PASSWORD'
+                    : resetCooldown > 0
+                      ? `WAIT ${resetCooldown}S BEFORE RETRYING`
+                      : 'SEND RESET LINK / OTP'}
               </button>
+
+              {!resetSent && (
+                <div style={{ textAlign: 'center', marginTop: 6 }}>
+                  <button
+                    type="button"
+                    className="login-forgot-btn"
+                    onClick={() => { setResetSent(true); setError(''); }}
+                  >
+                    Already received an OTP code? Enter it here
+                  </button>
+                </div>
+              )}
 
               {resetSent && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginTop: 4 }}>
                   <button
                     type="button"
                     className="login-forgot-btn"
-                    disabled={loading}
+                    disabled={loading || resetCooldown > 0}
                     onClick={handleRequestReset}
                   >
-                    Resend Reset Email
+                    {resetCooldown > 0 ? `Resend in ${resetCooldown}s` : 'Resend Reset Email'}
                   </button>
                   <button
                     type="button"

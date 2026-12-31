@@ -39,8 +39,8 @@ export const ROLE_CONFIG = {
     defaultPage: 'dashboard',
     allowedPages: [
       'dashboard', 'company', 'projects', 'staff', 'inventory', 'salaries',
-      'payments', 'reports', 'equipment', 'approvals', 'amenities',
-      'infrastructure', 'safety', 'issues', 'gallery', 'enquiries', 'appointments', 'slots', 'settings',
+      'payments', 'reports', 'estimation', 'equipment', 'approvals', 'amenities',
+      'infrastructure', 'safety', 'inspection', 'work', 'material', 'purchase', 'workers', 'issues', 'communication', 'gallery', 'enquiries', 'appointments', 'slots', 'settings', 'profile',
     ],
     permissions: [
       'portal:admin',
@@ -67,9 +67,9 @@ export const ROLE_CONFIG = {
     department: 'Project Management',
     defaultPage: 'dashboard',
     allowedPages: [
-      'dashboard', 'planning', 'monitoring', 'issues', 'attendance',
+      'dashboard', 'planning', 'monitoring', 'inspection', 'work', 'material', 'purchase', 'workers', 'issues', 'attendance',
       'approvals', 'appointments', 'enquiries', 'communication',
-      'aicost', 'aimaterial', 'equipment', 'profile',
+      'estimation', 'aicost', 'aimaterial', 'equipment', 'profile',
     ],
     permissions: [
       'portal:pm',
@@ -92,7 +92,7 @@ export const ROLE_CONFIG = {
     defaultPage: 'dashboard',
     allowedPages: [
       'dashboard', 'inspection', 'work', 'material', 'issues',
-      'workers', 'attendance', 'equipment', 'profile',
+      'approvals', 'communication', 'workers', 'equipment', 'profile',
     ],
     permissions: [
       'portal:civil',
@@ -101,7 +101,7 @@ export const ROLE_CONFIG = {
       'materials:log',
       'issues:report',
       'workers:manage',
-      'attendance:mark',
+      'attendance:self_profile',
       'equipment:view',
     ],
   },
@@ -114,7 +114,7 @@ export const ROLE_CONFIG = {
     defaultPage: 'dashboard',
     allowedPages: [
       'dashboard', 'inventory', 'purchase', 'equipment',
-      'status', 'feedback', 'issues', 'attendance', 'profile',
+      'status', 'feedback', 'issues', 'approvals', 'communication', 'profile',
     ],
     permissions: [
       'portal:material',
@@ -123,7 +123,7 @@ export const ROLE_CONFIG = {
       'equipment:manage',
       'vendors:review',
       'issues:report',
-      'attendance:mark',
+      'attendance:self_profile',
     ],
   },
   [ROLES.SAFETY]: {
@@ -134,14 +134,14 @@ export const ROLE_CONFIG = {
     department: 'Safety Management',
     defaultPage: 'dashboard',
     allowedPages: [
-      'dashboard', 'checklist', 'fire', 'accident', 'issues', 'attendance', 'profile',
+      'dashboard', 'checklist', 'fire', 'accident', 'issues', 'approvals', 'communication', 'profile',
     ],
     permissions: [
       'portal:safety',
       'safety:manage',
       'incidents:report',
       'issues:manage',
-      'attendance:mark',
+      'attendance:self_profile',
     ],
   },
   [ROLES.CLIENT]: {

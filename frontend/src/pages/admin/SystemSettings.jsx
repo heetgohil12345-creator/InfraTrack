@@ -121,7 +121,15 @@ export default function SystemSettings() {
     saveSettingsToCloud,
     resetSettings,
   } = useSettings();
-  const { customRoles = [], projectTypes = [], branches = [] } = useApp();
+  const {
+    customRoles = [],
+    projectTypes = [],
+    branches = [],
+    approvalRequests = [],
+    chatMessages = [],
+    projects = [],
+    teamAttendance = {},
+  } = useApp();
   const { showToast } = useAuth();
   const logoInputRef = useRef(null);
 
@@ -263,6 +271,7 @@ export default function SystemSettings() {
           { key: 'features', label: 'Modules & Features', icon: Layers },
           { key: 'rbac', label: 'Role-Based Access Control', icon: Shield },
           { key: 'workflows', label: 'Dynamic Workflows', icon: Sliders },
+          { key: 'integrations', label: 'Integration Hub', icon: Monitor },
         ].map(t => {
           const Icon = t.icon;
           return (
@@ -812,6 +821,71 @@ export default function SystemSettings() {
 
               <div className="form-row form-row-2">
                 <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Strict Attendance Time Window</label>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${workflows.enforceAttendanceTimeWindow !== false ? 'btn-primary' : 'btn-secondary'}`}
+                    style={{ width: '100%', padding: '9px 12px' }}
+                    onClick={() => updateWorkflowConfig({ enforceAttendanceTimeWindow: workflows.enforceAttendanceTimeWindow === false })}
+                  >
+                    {workflows.enforceAttendanceTimeWindow !== false ? 'Enforced' : 'Unrestricted'}
+                  </button>
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Late Arrival Cutoff (24h)</label>
+                  <input
+                    className="form-control"
+                    type="time"
+                    value={workflows.attendanceLateAfter || '09:30'}
+                    onChange={e => updateWorkflowConfig({ attendanceLateAfter: e.target.value || '09:30' })}
+                  />
+                </div>
+              </div>
+
+              <div className="form-row form-row-2">
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Check-In Start (24h)</label>
+                  <input
+                    className="form-control"
+                    type="time"
+                    value={workflows.attendanceCheckInStart || '07:00'}
+                    onChange={e => updateWorkflowConfig({ attendanceCheckInStart: e.target.value || '07:00' })}
+                  />
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Check-In End (24h)</label>
+                  <input
+                    className="form-control"
+                    type="time"
+                    value={workflows.attendanceCheckInEnd || '11:00'}
+                    onChange={e => updateWorkflowConfig({ attendanceCheckInEnd: e.target.value || '11:00' })}
+                  />
+                </div>
+              </div>
+
+              <div className="form-row form-row-2">
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Check-Out Start (24h)</label>
+                  <input
+                    className="form-control"
+                    type="time"
+                    value={workflows.attendanceCheckOutStart || '16:00'}
+                    onChange={e => updateWorkflowConfig({ attendanceCheckOutStart: e.target.value || '16:00' })}
+                  />
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Check-Out End (24h)</label>
+                  <input
+                    className="form-control"
+                    type="time"
+                    value={workflows.attendanceCheckOutEnd || '21:00'}
+                    onChange={e => updateWorkflowConfig({ attendanceCheckOutEnd: e.target.value || '21:00' })}
+                  />
+                </div>
+              </div>
+
+              <div className="form-row form-row-2">
+                <div className="form-group" style={{ marginBottom: 0 }}>
                   <label className="form-label">Default Staff Check-In Time</label>
                   <input
                     className="form-control"
@@ -832,6 +906,71 @@ export default function SystemSettings() {
                   </button>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: INTEGRATION HUB */}
+      {activeTab === 'integrations' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 14 }}>
+            <div className="card" style={{ padding: 18 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <strong>Team Attendance</strong>
+                <span className="badge badge-green">Synced</span>
+              </div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--text-on-dark-muted)', lineHeight: 1.5 }}>
+                Check-In: <strong>{workflows.attendanceCheckInStart || '07:00'}–{workflows.attendanceCheckInEnd || '11:00'}</strong> (Late after {workflows.attendanceLateAfter || '09:30'})
+                <br />
+                Active records: <strong>{Object.keys(teamAttendance).length}</strong> role-table members · Self check-in restricted to Profile views.
+              </div>
+            </div>
+
+            <div className="card" style={{ padding: 18 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <strong>Approvals Hub</strong>
+                <span className="badge badge-green">Connected</span>
+              </div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--text-on-dark-muted)', lineHeight: 1.5 }}>
+                Total requests: <strong>{approvalRequests.length}</strong>
+                <br />
+                Escalated / Admin queue: <strong>{approvalRequests.filter(r => r.status === 'Escalated to Admin' || r.status === 'Pending Admin Review').length}</strong>
+                <br />
+                Mirrors live updates to <code>#approvals-desk</code>.
+              </div>
+            </div>
+
+            <div className="card" style={{ padding: 18 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <strong>Team Communication</strong>
+                <span className="badge badge-green">Live</span>
+              </div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--text-on-dark-muted)', lineHeight: 1.5 }}>
+                Total messages: <strong>{chatMessages.length}</strong> across 5 channels + Direct Messages.
+                <br />
+                Shared across Admin, PM, Civil, Safety &amp; Material portals.
+              </div>
+            </div>
+
+            <div className="card" style={{ padding: 18 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <strong>AI Cost Prediction</strong>
+                <span className="badge badge-blue">Ready</span>
+              </div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--text-on-dark-muted)', lineHeight: 1.5 }}>
+                Synced projects: <strong>{projects.length}</strong> · Project types: <strong>{projectTypes.length}</strong> · Active branches: <strong>{branches.length}</strong>.
+                <br />
+                One-click export to Approvals Hub &amp; <code>#engineering</code> chat.
+              </div>
+            </div>
+          </div>
+
+          <div className="card" style={{ padding: 18 }}>
+            <div style={{ fontWeight: 800, fontSize: '0.94rem', marginBottom: 8 }}>Platform Governance Summary</div>
+            <div style={{ fontSize: '0.82rem', color: 'var(--text-on-dark-muted)', lineHeight: 1.6 }}>
+              All core modules share real-time state inside <code>AppContext</code> with automatic persistence and Supabase synchronization. Use the{' '}
+              <strong>Role-Based Access Control</strong> tab to toggle module permissions per role, and <strong>Dynamic Workflows</strong> to adjust mandatory attendance check-in/check-out windows.
             </div>
           </div>
         </div>
